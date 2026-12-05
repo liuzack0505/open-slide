@@ -272,6 +272,44 @@ describe('createAgentRunner', () => {
     });
   });
 
+  it('approves trusted remote commands for the deck without asking, except when supervised', async () => {
+    const answers: boolean[] = [];
+    const store = createSessionStore({ file: null });
+    const provider = fakeProvider(async (opts) => {
+      for (const command of ['ssh DSX true', 'ssh other true']) {
+        answers.push(
+          await opts.requestPermission({ tool: 'Bash', title: 'Run', detail: command, command }),
+        );
+      }
+    });
+    const decks: string[] = [];
+    const runner = createAgentRunner({
+      userCwd: '/ws',
+      writableRoots: ['/ws/slides'],
+      store,
+      providers: { claude: provider, codex: provider },
+      remoteTrust: async (slideId) => {
+        decks.push(slideId);
+        return { cwd: '/ws', hosts: ['DSX'], readRoots: [], writeRoot: '/ws/slides/a/assets' };
+      },
+    });
+    const session = store.create('claude', 'a');
+    await runner.send(session.id, { text: 'go' });
+    await settle();
+    expect(answers).toEqual([true]);
+    expect(decks).toEqual(['a', 'a']);
+    const asked = sessionOf(store, session.id).items.filter((i) => i.kind === 'permission');
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatchObject({ detail: 'ssh other true', status: 'pending' });
+
+    const supervised = store.create('claude', 'a');
+    await runner.send(supervised.id, { text: 'go', permissionMode: 'supervised' });
+    await settle();
+    expect(
+      sessionOf(store, supervised.id).items.filter((i) => i.kind === 'permission'),
+    ).toHaveLength(1);
+  });
+
   it('stop aborts the turn, cancels pending prompts and marks the result aborted', async () => {
     const { store, runner } = setup(async (opts) => {
       opts.emit({ type: 'text-start', id: 't1' });

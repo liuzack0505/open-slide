@@ -4,18 +4,23 @@ import { Button } from '@/components/ui/button';
 import { useAutoGrow } from '@/lib/use-auto-grow';
 import { format, plural, useLocale } from '@/lib/use-locale';
 import { cn } from '@/lib/utils';
-import { stripDeckSlug } from '../../../agent/prompt';
+import { extractBriefBlock, stripBriefBlock, stripDeckSlug } from '../../../agent/prompt';
 import type { AgentItem, AgentQuestion, AgentSession, RespondPayload } from '../../../agent/types';
 import { AgentMarkdown } from './agent-markdown';
+import { BriefForm, type BriefFormProps } from './brief-form';
+
+const visibleText = (text: string) => stripBriefBlock(stripDeckSlug(text));
 
 export function Transcript({
   session,
   onRespond,
   onEdit,
+  briefForm,
 }: {
   session: AgentSession;
   onRespond: (itemId: string, payload: RespondPayload) => Promise<void>;
   onEdit: (itemId: string, text: string) => Promise<void>;
+  briefForm?: BriefFormProps;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
@@ -23,6 +28,7 @@ export function Transcript({
   const lastText = lastItem?.kind === 'assistant' ? lastItem.text.length : 0;
   const running = session.status === 'running';
   const replies = replyTexts(session.items, running);
+  const answered = itemsFollowedByUser(session.items);
 
   // Follow the stream while the user is parked at the bottom; stop once they
   // scroll up to read, like a terminal.
@@ -52,6 +58,8 @@ export function Transcript({
               ) : (
                 <TranscriptItem
                   item={block.item}
+                  briefForm={briefForm}
+                  answered={answered.has(block.item.id)}
                   running={running}
                   replyText={replies.get(block.item.id)}
                   onRespond={(payload) => onRespond(block.item.id, payload)}
@@ -68,6 +76,16 @@ export function Transcript({
       </ol>
     </div>
   );
+}
+
+function itemsFollowedByUser(items: AgentItem[]): Set<string> {
+  const answered = new Set<string>();
+  let userSeen = false;
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (items[i].kind === 'user') userSeen = true;
+    else if (userSeen) answered.add(items[i].id);
+  }
+  return answered;
 }
 
 function isShown(block: Block): boolean {
@@ -98,7 +116,7 @@ function replyTexts(items: AgentItem[], running: boolean): Map<string, string> {
     parts = [];
   };
   for (const item of items) {
-    if (item.kind === 'assistant') parts.push({ id: item.id, text: stripDeckSlug(item.text) });
+    if (item.kind === 'assistant') parts.push({ id: item.id, text: visibleText(item.text) });
     else if (item.kind === 'user' || item.kind === 'result') flush();
   }
   if (!running) flush();
@@ -107,12 +125,16 @@ function replyTexts(items: AgentItem[], running: boolean): Map<string, string> {
 
 function TranscriptItem({
   item,
+  briefForm,
+  answered,
   running,
   replyText,
   onRespond,
   onEdit,
 }: {
   item: AgentItem;
+  briefForm?: BriefFormProps;
+  answered: boolean;
   running: boolean;
   replyText?: string;
   onRespond: (payload: RespondPayload) => Promise<void>;
@@ -123,7 +145,18 @@ function TranscriptItem({
       return <UserItem text={item.text} running={running} onEdit={onEdit} />;
     case 'assistant':
       if (!item.text && item.streaming) return <WorkingIndicator />;
-      return <AssistantItem text={stripDeckSlug(item.text)} replyText={replyText} />;
+      if (briefForm && !item.streaming) {
+        const block = extractBriefBlock(stripDeckSlug(item.text));
+        if (block) {
+          return (
+            <div className="flex flex-col gap-2">
+              {block.text && <AssistantItem text={block.text} replyText={replyText} />}
+              <BriefForm {...briefForm} prefill={block.brief} submitted={answered} />
+            </div>
+          );
+        }
+      }
+      return <AssistantItem text={visibleText(item.text)} replyText={replyText} />;
     case 'question':
       return <QuestionItem item={item} onRespond={onRespond} />;
     case 'permission':

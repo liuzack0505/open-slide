@@ -239,7 +239,13 @@ export function createClaudeProvider(): AgentProvider {
           return { behavior: 'allow', updatedInput: input };
         }
         const { title, detail } = describeClaudeTool(toolName, input, opts.cwd);
-        const allowed = await opts.requestPermission({ tool: toolName, title, detail });
+        const allowed = await opts.requestPermission({
+          tool: toolName,
+          title,
+          detail,
+          command:
+            toolName === 'Bash' && typeof input.command === 'string' ? input.command : undefined,
+        });
         return allowed
           ? { behavior: 'allow', updatedInput: input }
           : {

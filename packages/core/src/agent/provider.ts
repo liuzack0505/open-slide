@@ -22,7 +22,12 @@ export type ProviderEvent =
   // tool: the turn ends, and the answers arrive as the next prompt.
   | { type: 'questions'; questions: AgentQuestion[] };
 
-export type PermissionRequest = { tool: string; title: string; detail: string | null };
+export type PermissionRequest = {
+  tool: string;
+  title: string;
+  detail: string | null;
+  command?: string;
+};
 
 export type ProviderRunOptions = {
   cwd: string;

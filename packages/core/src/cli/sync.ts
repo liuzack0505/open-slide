@@ -4,6 +4,8 @@ import { cp, lstat, mkdir, readdir, readFile, readlink, rm, symlink } from 'node
 import path from 'node:path';
 import chalk from 'chalk';
 
+export const AGENTS_SKILLS_DIR = path.join('.agents', 'skills');
+
 export interface SyncSkillsOptions {
   dryRun?: boolean;
 }
@@ -19,7 +21,7 @@ export async function detectSkillsDrift(skillsDir: string): Promise<DriftEntry[]
   if (!existsSync(skillsDir)) return [];
 
   const cwd = process.cwd();
-  const agentsSkillsDir = path.join(cwd, '.agents', 'skills');
+  const agentsSkillsDir = path.join(cwd, AGENTS_SKILLS_DIR);
 
   const skillNames = (await readdir(skillsDir, { withFileTypes: true }))
     .filter((e) => e.isDirectory())
@@ -54,7 +56,7 @@ export async function syncSkills(skillsDir: string, opts: SyncSkillsOptions = {}
   }
 
   const cwd = process.cwd();
-  const agentsSkillsDir = path.join(cwd, '.agents', 'skills');
+  const agentsSkillsDir = path.join(cwd, AGENTS_SKILLS_DIR);
   const claudeSkillsDir = path.join(cwd, '.claude', 'skills');
 
   const results = await detectSkillsDrift(skillsDir);
@@ -86,7 +88,7 @@ export async function syncSkills(skillsDir: string, opts: SyncSkillsOptions = {}
 async function ensureClaudeSymlink(claudeSkillsDir: string, name: string): Promise<void> {
   await mkdir(claudeSkillsDir, { recursive: true });
   const linkPath = path.join(claudeSkillsDir, name);
-  const target = path.join('..', '..', '.agents', 'skills', name);
+  const target = path.join('..', '..', AGENTS_SKILLS_DIR, name);
 
   if (existsSync(linkPath)) {
     try {

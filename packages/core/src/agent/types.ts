@@ -164,3 +164,11 @@ export function sessionSummary(session: AgentSession): AgentSessionSummary {
   } = session;
   return summary;
 }
+
+export type FolderEntry = { name: string; dir: boolean };
+export type FolderListing = {
+  path: string;
+  entries: FolderEntry[];
+  children?: Record<string, FolderEntry[]>;
+  error?: string;
+};

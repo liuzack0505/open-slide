@@ -1,0 +1,134 @@
+# slide-plan workflow — design
+
+Personal fork feature (branch `feat/slide-plan`). Merges the story-slide workflow
+(plan a storytelling, visual-first deck from research results) into open-slide.
+The story-slide repo is deprecated and untouched.
+
+## Triggers
+
+| Trigger | Result |
+| --- | --- |
+| "Story deck from my results" in the agent panel (new blank deck or an existing deck) | brief form |
+| `/slide-plan …` or plain language ("plan my slides from my results") with an incomplete brief | agent replies with an `<open-slide-brief>` block → panel renders the brief form, pre-filled |
+| Brief complete (form submitted, or the message already has everything) | `slide-plan` runs |
+| `/slide-patch …` or a content change on a deck that has `plan/slide-plan.md` | `slide-patch` runs |
+| A look change on any deck | built-in: inspector, visual editor, `slide-authoring` |
+
+No `/`, `$` or `@` menus. Skills stay model-invocable; routing lives in skill
+descriptions and the panel system prompt. When unclear, the agent asks once:
+"From your results, or a general deck?" (general → `create-slide`).
+
+## Brief form
+
+Fields: topic, audience, report time, ready by (default report − 2 h, also filled
+when the agent pre-fills a report time or the brief is saved without one), length,
+draft structure, sources, previous decks, theme, review checkbox.
+Required: topic, audience, report time, at least one source.
+
+A source is `Local` or a host alias read from `~/.ssh/config` (wildcards
+skipped), with a ready check (`ssh -o BatchMode=yes <alias> 'echo osd-ok $0'`, which also
+flags a server whose shell is not POSIX), a folder
+browser (local `readdir` or remote `ssh <alias> ls`), and ticked files/folders.
+
+Saved as the header of `slides/<id>/plan/slide-plan.md`:
+
+```markdown
+# <working title>
+Topic: …
+Audience: …
+Report: 2026-12-12 14:00
+Ready by: 2026-12-12 12:00
+Length: 20 min
+Theme: none
+Review: off
+Sources:
+- RTX5090-server-2:~/exp/two-step — mask acceptance results; files: masks/, poses/
+- local:~/data/objects — ten-object renders
+Previous decks: slides/old-talk
+```
+
+Reopening the form parses these lines back.
+
+## Skills (shipped from `packages/core/skills/`, installed by `sync:skills`)
+
+- `slide-plan` — reads the brief, surveys every source, plans the story locally,
+  produces assets, then continues into `slide-plan-build`.
+  - Local source: the panel agent surveys and produces directly into the deck.
+  - Remote source: syncs `slide-worker` to the server's `~/.claude/skills/`,
+    runs `ssh <alias> claude -p "/slide-worker <job file>"` detached (`nohup`)
+    for the survey and then the produce job. The agent waits with repeated
+    checks (each up to 9 min, Bash timeout 10 min) until the worker writes
+    `DONE`; a saved process id tells a running job from a crashed one. The
+    produce job writes an asset zip on the server, fetched with `scp` into
+    `slides/<id>/assets/`.
+  - Stops only when `Review: on` (plan approval) or when a production step would
+    end after "Ready by" (per step: full or cheaper version).
+- `slide-plan-build` — builds `slides/<id>/index.tsx` from `plan/` + `assets/`
+  (or from a plan zip), and applies patches (pending `plan/patches/` files or a
+  patch zip): surgical page edits, a zip patch always takes the next free deck
+  number (renumbered without asking), the same patch (same hash as it arrived)
+  skipped. Records applied patches in `plan/build.json` (source → deck number).
+- `slide-patch` — content change: same survey/produce loop for new assets only
+  (servers return asset zips), writes `plan/patches/patch-<n>.md` and updates
+  the plan, then `slide-plan-build` applies it.
+- `slide-worker` — internal, runs on servers only.
+
+Plan folder inside a deck:
+
+```text
+slides/<id>/
+├── index.tsx
+├── assets/{pictures,figures,icons,videos}/
+└── plan/
+    ├── slide-plan.md     header = brief; body = sections/slides
+    ├── manifest.csv
+    ├── build.json        applied patches
+    ├── patches/patch-<n>.md
+    └── jobs/             job files sent to servers
+```
+
+## Approvals
+
+- Claude provider: `ssh`/`scp`/`rsync` whose remote host is listed in the
+  deck's `Sources:` are auto-approved (unless the mode is Supervised). The
+  sources are re-read on every command. A copy may send files only from the
+  deck or `.agents/skills/slide-worker/`, and fetch only into the deck's
+  `assets/` (never with `--delete`); paths are judged after following
+  symlinks, so a link planted by a server cannot lead outside. `rsync -e` is
+  accepted only as `ssh` with the safe options, and no ssh option may follow
+  the host. Everything else follows the panel's permission mode.
+- A new blank deck is renamed from the brief's topic when its first
+  `/slide-plan` message arrives, before the turn starts, so server staging
+  paths always use the final id.
+- Codex provider: network needs Full Access; the form warns when a remote
+  source is picked without it.
+- Server agent (`claude -p`): fixed allow-list in the server's
+  `~/.claude/settings.json` (setup checklist).
+
+## SSH speed
+
+Logins to the lab servers take seconds, so every `ssh`/`scp` (dev server and
+agent) shares one master connection per host:
+`-o ControlMaster=auto -o ControlPath=~/.ssh/osd-%C -o ControlPersist=10m`.
+The ready check opens it; later calls reuse it (~0.03–0.2 s). The trust checker
+accepts only that exact `ControlPath`. Remote listings also prefetch one level
+of subfolders, cached in the browser, so opening a folder is instant.
+
+## One-time server setup
+
+1. `ssh-copy-id -i ~/.ssh/id_rsa.pub <alias>`; check
+   `ssh -o BatchMode=yes <alias> true`. Servers without key login are not
+   supported.
+2. Install Claude Code on the server and sign in; `api.anthropic.com` reachable.
+3. Allow-list in the server's `~/.claude/settings.json` (see
+   `packages/core/skills/slide-worker/SETUP.md`).
+
+## Testing
+
+1. `apps/demo` with hot reload.
+2. `my-deck` linked to the fork's built core, end to end on a real server.
+
+## Out of scope
+
+story-slide repo, `slide-design`, `@`/`/`/`$` menus, drag-and-drop upload,
+plugin skills.

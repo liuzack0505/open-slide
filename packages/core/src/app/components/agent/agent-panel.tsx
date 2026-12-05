@@ -7,12 +7,14 @@ import {
   Pencil,
   Plus,
   Presentation,
+  Telescope,
   X,
 } from 'lucide-react';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { saveBrief } from '@/lib/agent/story';
 import {
   autoConnect,
   clearNewDeck,
@@ -32,8 +34,10 @@ import {
 } from '@/lib/agent/use-agent';
 import { format, plural, useLocale } from '@/lib/use-locale';
 import { cn } from '@/lib/utils';
-import { applyCommentsPrompt } from '../../../agent/prompt';
+import type { StoryBrief } from '../../../agent/brief';
+import { applyCommentsPrompt, SLIDE_PLAN_PROMPT } from '../../../agent/prompt';
 import type { AgentTurnContext, RespondPayload } from '../../../agent/types';
+import { BriefForm, type BriefFormProps } from './brief-form';
 import { Composer, ContextChip } from './composer';
 import { ConnectView } from './connect-view';
 import { HistoryView } from './history-view';
@@ -43,6 +47,8 @@ import { Transcript } from './transcript';
 
 const CREATE_THEME_PROMPT =
   'Use the create-theme skill to create a reusable theme. Ask me what it should look like first.';
+
+type SendOptions = { fresh?: boolean; newDeckContext?: boolean };
 
 export function AgentPanel({
   context,
@@ -61,6 +67,7 @@ export function AgentPanel({
   const sendingRef = useRef(false);
   const [manage, setManage] = useState(false);
   const [view, setView] = useState<'chat' | 'history'>('chat');
+  const [briefOpen, setBriefOpen] = useState(false);
   const navigate = useNavigate();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const running = session?.status === 'running';
@@ -106,7 +113,7 @@ export function AgentPanel({
   );
 
   const send = useCallback(
-    async (text: string, fresh = false) => {
+    async (text: string, { fresh = false, newDeckContext = true }: SendOptions = {}) => {
       const trimmed = text.trim();
       // A second agent would edit the same deck alongside the running one.
       if (!trimmed || sendingRef.current || (running && !fresh)) return;
@@ -118,7 +125,9 @@ export function AgentPanel({
         await sendMessage(
           id,
           trimmed,
-          isNewDeck ? { ...contextRef.current, newDeck: true } : contextRef.current,
+          isNewDeck && newDeckContext
+            ? { ...contextRef.current, newDeck: true }
+            : contextRef.current,
         );
         if (isNewDeck) clearNewDeck();
       } catch (err) {
@@ -134,6 +143,33 @@ export function AgentPanel({
   );
 
   const createDeck = useCreateDeck();
+
+  const submitBrief = useCallback(
+    async (brief: StoryBrief) => {
+      const deck = contextRef.current.slideId;
+      if (!deck) throw new Error('Open or create a deck first.');
+      await saveBrief(deck, brief);
+      setBriefOpen(false);
+      // A story brief already says how to draft the deck, so the blank-deck
+      // create-slide instructions stay out of it.
+      await send(SLIDE_PLAN_PROMPT, { newDeckContext: false });
+    },
+    [send],
+  );
+  const briefForm = useMemo<BriefFormProps>(
+    () => ({
+      slideId: context.slideId ?? null,
+      providerId: provider?.id ?? null,
+      permissionMode,
+      onSubmit: submitBrief,
+    }),
+    [context.slideId, provider?.id, permissionMode, submitBrief],
+  );
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a form left open on one deck must not carry over to the next
+  useEffect(() => {
+    setBriefOpen(false);
+  }, [slideId]);
 
   useEffect(() => {
     if (isNewDeck && connected) textareaRef.current?.focus();
@@ -304,18 +340,28 @@ export function AgentPanel({
         />
       ) : (
         <>
-          {session && session.items.length > 0 ? (
-            <Transcript session={session} onRespond={onRespond} onEdit={onEdit} />
+          {briefOpen ? (
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+              <BriefForm {...briefForm} onCancel={() => setBriefOpen(false)} />
+            </div>
+          ) : session && session.items.length > 0 ? (
+            <Transcript
+              session={session}
+              onRespond={onRespond}
+              onEdit={onEdit}
+              briefForm={briefForm}
+            />
           ) : isNewDeck ? (
-            <NewDeckState providerName={providerName} />
+            <NewDeckState providerName={providerName} onBrief={() => setBriefOpen(true)} />
           ) : (
             <EmptyState
               pendingComments={pendingComments}
               hasSlide={Boolean(context.slideId)}
               onCreate={createDeck}
               onApply={() => context.slideId && send(applyCommentsPrompt(context.slideId))}
-              onTheme={() => send(CREATE_THEME_PROMPT, true)}
+              onTheme={() => send(CREATE_THEME_PROMPT, { fresh: true })}
               onEdit={() => textareaRef.current?.focus()}
+              onBrief={() => setBriefOpen(true)}
             />
           )}
           <Composer
@@ -357,7 +403,7 @@ export function AgentPanel({
   );
 }
 
-function NewDeckState({ providerName }: { providerName: string }) {
+function NewDeckState({ providerName, onBrief }: { providerName: string; onBrief: () => void }) {
   const t = useLocale();
   return (
     <div className="flex min-h-0 flex-1 flex-col justify-end overflow-y-auto px-4 py-5">
@@ -367,7 +413,21 @@ function NewDeckState({ providerName }: { providerName: string }) {
       <p className="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">
         {format(t.agent.newDeckHint, { provider: providerName })}
       </p>
+      <div className="mt-4 flex flex-col gap-1.5">
+        <StoryAction onClick={onBrief} />
+      </div>
     </div>
+  );
+}
+
+function StoryAction({ onClick }: { onClick: () => void }) {
+  return (
+    <QuickAction
+      icon={<Telescope />}
+      label="Story deck from my results"
+      hint="Fill a brief; the agent gathers assets from local or SSH sources and builds the deck."
+      onClick={onClick}
+    />
   );
 }
 
@@ -378,6 +438,7 @@ function EmptyState({
   onApply,
   onTheme,
   onEdit,
+  onBrief,
 }: {
   pendingComments: number;
   hasSlide: boolean;
@@ -385,6 +446,7 @@ function EmptyState({
   onApply: () => void;
   onTheme: () => void;
   onEdit: () => void;
+  onBrief: () => void;
 }) {
   const t = useLocale();
   return (
@@ -404,6 +466,7 @@ function EmptyState({
             onClick={onApply}
           />
         )}
+        {hasSlide && <StoryAction onClick={onBrief} />}
         {hasSlide && (
           <QuickAction
             icon={<Pencil />}

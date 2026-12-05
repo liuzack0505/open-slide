@@ -1,9 +1,13 @@
 import { UNTITLED_SLIDE_ID_RE } from '../editing/placeholder-id.ts';
+import { normalizeBrief, type StoryBrief } from './brief.ts';
 import { parseQuestions } from './provider.ts';
 import type { AgentQuestion, AgentTurnContext } from './types.ts';
 
 const PAGE_BY_PAGE =
   'Write a new deck page by page so the user can follow along on the canvas: first replace the file with the imports, meta (keeping its existing createdAt), design and the cover page only, then add each remaining page with its own separate edit, keeping the file compiling after every write.';
+
+const SLIDE_PLAN =
+  'For a deck planned from the user\'s own results, data or experiments (local folders or SSH servers), use slide-plan, which continues into slide-plan-build; this holds for a blank deck created for the request too. For a content change to a deck that has slides/<id>/plan/slide-plan.md, use slide-patch. A message starting with /slide-plan, /slide-patch or /slide-plan-build names that skill. When you cannot tell which kind of deck the user wants, ask once: "From your results, or a general deck?" (general → create-slide). Before planning, the brief must be complete: topic, audience, report time and at least one source (a local folder or an SSH host and folder). Read slides/<id>/plan/slide-plan.md if it exists; its header holds the brief. If the brief is incomplete, do not plan yet and do not ask in plain text: end your turn with a final message holding one short sentence and an <open-slide-brief> block, a JSON object with whatever you already know, shaped like {"topic":"…","audience":"…","report":"2026-12-12 14:00","length":"20 min","structure":"…","sources":[{"host":"local","path":"~/exp","fetch":"what to take from it","files":[]}]}. The panel shows it as a form, saves the brief into the plan header and sends /slide-plan back to you. Write nothing after the block.';
 
 const DECK_SLUG =
   "This deck's folder still has a placeholder name. Never rename or move the folder yourself: once the deck has content, end your final reply with a slug for it on a line of its own as <deck-slug>short-kebab-case-english-slug</deck-slug>, and open-slide renames the folder from it.";
@@ -13,6 +17,7 @@ export function systemPromptAppend(askInstruction: string): string {
     'You are running inside the open-slide dev server, driven from its in-app agent panel in the browser rather than a terminal.',
     'The workspace is an open-slide project: decks live under slides/<id>/index.tsx and the dev server hot-reloads every edit, so the user sees changes immediately.',
     'Use the project skills: create-slide to draft a new deck, apply-comments to resolve @slide-comment markers left by the inspector, create-theme for themes, and slide-authoring as the technical reference before writing a page.',
+    SLIDE_PLAN,
     PAGE_BY_PAGE,
     'Keep replies short and concrete: the panel is narrow. Prefer doing the work over describing it, and finish with a one-line summary of what changed.',
     askInstruction,
@@ -138,4 +143,34 @@ export function editedPrompt(original: string, text: string): string {
 // later turns, but the files on disk still hold what those turns wrote.
 export function rewoundPrompt(text: string): string {
   return `${text}\n\n<open-slide-note>I went back and edited this message. Files keep the changes made after it in the discarded part of this conversation, so read the current files before editing them.</open-slide-note>`;
+}
+
+export const SLIDE_PLAN_PROMPT =
+  "/slide-plan The brief is saved in the header of this deck's plan/slide-plan.md. Plan, produce and build the deck from it.";
+
+const BRIEF_RE = /<open-slide-brief>([\s\S]*?)<\/open-slide-brief>/i;
+
+export function extractBriefBlock(
+  text: string,
+): { text: string; brief: Partial<StoryBrief> } | null {
+  const match = BRIEF_RE.exec(text);
+  if (!match) return null;
+  const body = match[1]
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/, '');
+  let raw: unknown;
+  try {
+    raw = body ? JSON.parse(body) : {};
+  } catch {
+    raw = {};
+  }
+  return { text: text.replace(BRIEF_RE, '').trim(), brief: normalizeBrief(raw) };
+}
+
+export function stripBriefBlock(text: string): string {
+  return text
+    .replace(BRIEF_RE, '')
+    .replace(/<open-slide-brief>[\s\S]*$/i, '')
+    .trimEnd();
 }

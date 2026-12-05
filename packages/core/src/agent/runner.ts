@@ -6,6 +6,7 @@ import {
   systemPromptAppend,
 } from './prompt.ts';
 import type { AgentProvider, PermissionRequest, ProviderEvent } from './provider.ts';
+import { isTrustedRemoteCommand, type RemoteTrust } from './remote-trust.ts';
 import { newId, type SessionStore, titleFromPrompt } from './store.ts';
 import type {
   AgentEffort,
@@ -53,8 +54,9 @@ export function createAgentRunner(opts: {
   store: SessionStore;
   providers: Record<AgentProviderId, AgentProvider>;
   onTurnEnd?: (turn: TurnEnd) => void | Promise<void>;
+  remoteTrust?: (slideId: string) => Promise<RemoteTrust | null>;
 }) {
-  const { userCwd, writableRoots, store, providers, onTurnEnd } = opts;
+  const { userCwd, writableRoots, store, providers, onTurnEnd, remoteTrust } = opts;
   const running = new Map<string, AbortController>();
   const pending = new Map<string, PendingPrompt>();
   const lastOptions = new Map<string, SendOptions>();
@@ -232,7 +234,16 @@ export function createAgentRunner(opts: {
       });
 
     const permissionMode = options.permissionMode ?? 'auto';
-    const requestPermission = (request: PermissionRequest) =>
+    const deckId = context?.slideId ?? session.slideId;
+    // The plan's sources can change during the turn, so trust is read per command.
+    const trustedRemote = async (command: string | undefined): Promise<boolean> => {
+      if (command === undefined || permissionMode === 'supervised' || !deckId || !remoteTrust) {
+        return false;
+      }
+      return isTrustedRemoteCommand(command, await remoteTrust(deckId).catch(() => null));
+    };
+    const requestPermission = async (request: PermissionRequest) =>
+      (await trustedRemote(request.command)) ||
       new Promise<boolean>((resolve) => {
         if (controller.signal.aborted) return resolve(false);
         const item = store.appendItem(sessionId, {

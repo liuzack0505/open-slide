@@ -20,6 +20,7 @@ import {
   isAgentProviderId,
   type RespondPayload,
 } from '../../../agent/types';
+import { post, request } from './request';
 
 type ModelChoice = { model: string; effort: AgentEffort | null };
 
@@ -281,25 +282,6 @@ function followSlideRename(from: string, to: string) {
     // is left alone and catches up on its next load.
     window.location.reload();
   }
-}
-
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, init);
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(body.error ?? `${init?.method ?? 'GET'} ${path} → ${res.status}`);
-  }
-  return (await res.json()) as T;
-}
-
-function post(body?: unknown): RequestInit {
-  return body === undefined
-    ? { method: 'POST' }
-    : {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-      };
 }
 
 export async function refreshStatus(): Promise<void> {

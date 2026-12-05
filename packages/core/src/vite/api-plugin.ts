@@ -8,6 +8,7 @@ import { registerFolderRoutes } from './routes/folders.ts';
 import { registerGfontsRoutes } from './routes/gfonts.ts';
 import { registerRestartRoutes } from './routes/restart.ts';
 import { registerSlideRoutes } from './routes/slides.ts';
+import { registerStoryRoutes } from './routes/story.ts';
 import { registerSvglRoutes } from './routes/svgl.ts';
 import { registerUpdateRoutes } from './routes/update.ts';
 import { registerWatchers } from './routes/watchers.ts';
@@ -37,6 +38,7 @@ export function apiPlugin(opts: ApiPluginOptions): Plugin {
       registerFolderRoutes(server, ctx);
       registerUpdateRoutes(server, ctx);
       registerRestartRoutes(server);
+      registerStoryRoutes(server, ctx);
       const closeAgent = registerAgentRoutes(server, ctx);
       running = closeAgent;
       for (const environment of Object.values(server.environments)) {

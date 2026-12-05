@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ViteDevServer } from 'vite';
+import { readPlanBrief, remoteTrustForDeck } from '../../agent/plan-file.ts';
 import { extractDeckSlug, stripDeckSlug } from '../../agent/prompt.ts';
 import { createProviders } from '../../agent/providers/index.ts';
 import {
@@ -123,15 +124,27 @@ async function renamePlaceholderDeck(
   if (meta.kind !== 'found' || meta.title === BLANK_SLIDE_TITLE) return;
   const desired = slugifyTitle(marked ?? '') || slugifyTitle(meta.title);
   if (!desired || UNTITLED_SLIDE_ID_RE.test(desired)) return;
+  await moveDeck(server, ctx, store, broadcast, closing, slideId, desired);
+}
 
-  // A new turn may have started while the file was read; it must not lose the
-  // folder it is writing into.
-  if (store.list().some((s) => s.slideId === slideId && s.status === 'running')) return;
+async function moveDeck(
+  server: ViteDevServer,
+  ctx: ApiContext,
+  store: SessionStore,
+  broadcast: (event: AgentStreamEvent) => void,
+  closing: () => boolean,
+  slideId: string,
+  desired: string,
+): Promise<string | null> {
+  // A turn may be writing into the folder; it must not lose it.
+  if (store.list().some((s) => s.slideId === slideId && s.status === 'running')) return null;
   // Once closing, the new name could reach the store after its last save.
-  if (closing()) return;
+  if (closing()) return null;
+  const entry = resolveSlideEntry(ctx.slidesRoot, slideId);
+  if (!entry) return null;
   recordWrite(entry);
   const renamed = await renameSlideDir(ctx.slidesRoot, slideId, desired);
-  if (!renamed.ok) return;
+  if (!renamed.ok) return null;
   recordWrite(path.join(renamed.to, 'index.tsx'));
 
   const manifest = await readManifest(ctx.manifestPath);
@@ -146,6 +159,7 @@ async function renamePlaceholderDeck(
   }
   invalidateSlidesModule(server);
   broadcast({ type: 'slide-renamed', from: slideId, to: renamed.slideId });
+  return renamed.slideId;
 }
 
 function parseRespond(raw: unknown): RespondPayload | null {
@@ -195,6 +209,7 @@ export function registerAgentRoutes(server: ViteDevServer, ctx: ApiContext): () 
     providers,
     onTurnEnd: (turn) =>
       renamePlaceholderDeck(server, ctx, store, broadcast, () => closed !== null, turn),
+    remoteTrust: (slideId) => remoteTrustForDeck(ctx.userCwd, path.join(ctx.slidesRoot, slideId)),
   });
 
   store.subscribe(broadcast);
@@ -216,6 +231,18 @@ export function registerAgentRoutes(server: ViteDevServer, ctx: ApiContext): () 
   // Call it in the same tick as the change it guards.
   const assertOpen = () => {
     if (closed) throw new ClosingError();
+  };
+
+  // A deck planned from a brief is named before its first turn starts: its id
+  // goes into server staging paths, which the usual rename at the end of a turn
+  // would break. The message is already read, so the page reload the rename
+  // causes cannot lose it.
+  const nameDeckFromPlan = async (slideId: string): Promise<string | null> => {
+    if (!UNTITLED_SLIDE_ID_RE.test(slideId)) return null;
+    const brief = await readPlanBrief(path.join(ctx.slidesRoot, slideId));
+    const desired = slugifyTitle(brief?.title || brief?.topic || '');
+    if (!desired || UNTITLED_SLIDE_ID_RE.test(desired)) return null;
+    return moveDeck(server, ctx, store, broadcast, () => closed !== null, slideId, desired);
   };
 
   const installsInFlight = new Map<string, Promise<void>>();
@@ -318,9 +345,13 @@ export function registerAgentRoutes(server: ViteDevServer, ctx: ApiContext): () 
           ) {
             return json(res, 400, { error: 'unknown message' });
           }
+          let context = parseContext(body.context);
+          const deck = context?.slideId ?? session.slideId;
+          const named = deck ? await nameDeckFromPlan(deck) : null;
+          if (named && context) context = { ...context, slideId: named };
           await runner.send(id, {
             text: body.text,
-            context: parseContext(body.context),
+            context,
             permissionMode: isAgentPermissionMode(body.permissionMode)
               ? body.permissionMode
               : undefined,

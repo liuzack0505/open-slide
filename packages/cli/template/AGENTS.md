@@ -13,6 +13,7 @@ You are authoring **slides** in this repo. Every slide is arbitrary React code t
 ## Which skill to use
 
 - **Drafting a new deck** — use the `create-slide` skill. It walks through scoping questions, structure, and hand-off.
+- **Planning a deck from your own results** (local folders or SSH servers) — use the `slide-plan` skill: brief → survey sources → plan → assets → `slide-plan-build`. Content changes to such a deck (it has `slides/<id>/plan/`) go through `slide-patch`; look changes stay with the inspector and `slide-authoring`. The `plan/` folder is the one allowed extra next to `index.tsx` and `assets/`.
 - **Applying inspector comments** (`@slide-comment` markers in a page) — use the `apply-comments` skill.
 - **Creating or extracting a theme** — use the `create-theme` skill. Themes live as markdown under `themes/<id>.md` and are read by `create-slide` before authoring.
 - **Resolving "this page" / "this element"** — when the user references the current slide or selection without naming it, consult the `current-slide` skill. It reads the dev server's `node_modules/.open-slide/current.json` to find which slide, page, and inspector-picked element they mean.
