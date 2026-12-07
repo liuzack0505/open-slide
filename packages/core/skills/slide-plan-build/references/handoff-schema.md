@@ -38,13 +38,14 @@ Draft structure:
   <sections in any form, indented two spaces>
 Sources:
 - <local | ssh alias>:<folder> — <what to take from it>; files: <ticked entries, comma-separated>
+- <local | ssh alias>:session=<Claude Code session id> — <what to take from it>
 Previous decks: <paths, or none>
 Icon set: lucide-static@<exact version>
 Slides: <count>
 Patched: patch <n>
 ```
 
-`Icon set`, `Slides` and `Patched` are added by the skills; the form keeps them when it rewrites the header. A `local` source is a folder on this Mac; any other host is an alias from `~/.ssh/config`.
+`Icon set`, `Slides` and `Patched` are added by the skills; the form keeps them when it rewrites the header. A `local` source is on this Mac; any other host is an alias from `~/.ssh/config`. A `session=` source is a Claude Code session the user ran the experiments in (see `slide-plan/REMOTE.md`).
 
 The **body** follows:
 

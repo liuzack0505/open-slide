@@ -4,6 +4,7 @@ export const isLocalHost = (host: string) => host === LOCAL_HOST;
 
 export type BriefSource = {
   host: string;
+  session: string;
   path: string;
   fetch: string;
   files: string[];
@@ -40,10 +41,11 @@ export function emptyBrief(): StoryBrief {
 }
 
 export function emptySource(): BriefSource {
-  return { host: LOCAL_HOST, path: '', fetch: '', files: [] };
+  return { host: LOCAL_HOST, session: '', path: '', fetch: '', files: [] };
 }
 
-export const isFilledSource = (s: BriefSource) => Boolean(s.host && s.path.trim());
+export const isFilledSource = (s: BriefSource) =>
+  Boolean(s.host && (s.path.trim() || s.session.trim()));
 
 export type BriefField = 'topic' | 'audience' | 'report' | 'sources';
 
@@ -116,13 +118,17 @@ export function normalizeBrief(raw: unknown): Partial<StoryBrief> {
         const o = s as Record<string, unknown>;
         const host = typeof o.host === 'string' && o.host.trim() ? o.host.trim() : LOCAL_HOST;
         if (!/^[\w.@-]+$/.test(host)) return null;
+        const raw = typeof o.session === 'string' ? o.session.trim() : '';
+        const session = /^[\w-]{1,100}$/.test(raw) ? raw : '';
         return {
           host,
-          path: typeof o.path === 'string' ? o.path.slice(0, 1000) : '',
+          session,
+          path: !session && typeof o.path === 'string' ? o.path.slice(0, 1000) : '',
           fetch: typeof o.fetch === 'string' ? o.fetch.slice(0, 2000) : '',
-          files: Array.isArray(o.files)
-            ? o.files.filter((f): f is string => typeof f === 'string').slice(0, 200)
-            : [],
+          files:
+            !session && Array.isArray(o.files)
+              ? o.files.filter((f): f is string => typeof f === 'string').slice(0, 200)
+              : [],
         };
       })
       .filter((s): s is BriefSource => s !== null)

@@ -45,14 +45,18 @@ function parseSourceLine(line: string): BriefSource | null {
   if (!m) return null;
   const tail = (m[3] ?? '').trim();
   const files = /(?:^|;\s*)files:(.*)$/.exec(tail);
+  const session = /^session=([\w-]+)/.exec(m[2].trim())?.[1] ?? '';
   return {
     host: m[1],
-    path: m[2].trim(),
+    session,
+    path: session ? '' : m[2].trim(),
     fetch: (files ? tail.slice(0, files.index) : tail).trim(),
-    files: (files?.[1] ?? '')
-      .split(',')
-      .map((f) => f.trim())
-      .filter(Boolean),
+    files: session
+      ? []
+      : (files?.[1] ?? '')
+          .split(',')
+          .map((f) => f.trim())
+          .filter(Boolean),
   };
 }
 
@@ -99,10 +103,10 @@ export function parseBriefHeader(markdown: string): StoryBrief {
 function sourceLine(s: BriefSource): string {
   const parts: string[] = [];
   if (oneLine(s.fetch)) parts.push(oneLine(s.fetch));
-  const files = s.files.map((f) => f.replace(/,/g, ' ').trim()).filter(Boolean);
+  const files = (s.session ? [] : s.files).map((f) => f.replace(/,/g, ' ').trim()).filter(Boolean);
   if (files.length) parts.push(`files: ${files.join(', ')}`);
   const tail = parts.length ? ` — ${parts.join('; ')}` : '';
-  return `- ${s.host}:${oneLine(s.path)}${tail}`;
+  return `- ${s.host}:${s.session ? `session=${s.session}` : oneLine(s.path)}${tail}`;
 }
 
 function textLine({ key, label, blank }: TextLine, brief: StoryBrief): string | null {

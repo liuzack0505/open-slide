@@ -10,6 +10,7 @@ import {
   withReadyBy,
 } from '../../agent/brief.ts';
 import { planFile, readPlanBrief, writePlanBrief } from '../../agent/plan-file.ts';
+import { listClaudeSessions } from '../../agent/sessions.ts';
 import { listLocal, listRemote, listSshHosts, runSsh } from '../../agent/ssh.ts';
 import { SLIDE_ID_RE } from '../../editing/slide-ops.ts';
 import { isLoopbackRequest, validateMutationRequest } from '../../http/request-guard.ts';
@@ -19,6 +20,7 @@ import { type ApiContext, BodyTooLargeError, json, readBody } from './context.ts
 // GET  /__story/hosts                     → { hosts: string[] }   aliases from ~/.ssh/config
 // GET  /__story/check?host=               → { ready, error? }     ssh BatchMode login test
 // GET  /__story/ls?host=&path=            → { path, entries, children, error? }
+// GET  /__story/sessions?host=            → { sessions: ClaudeSession[], error? }
 // GET  /__story/brief?slideId=            → { brief, exists }
 // POST /__story/brief { slideId, brief }  → { ok, file }
 
@@ -49,12 +51,22 @@ export function registerStoryRoutes(server: ViteDevServer, ctx: ApiContext): voi
         return json(res, 200, { hosts: await listSshHosts() });
       }
 
-      if (method === 'GET' && (url.pathname === '/check' || url.pathname === '/ls')) {
+      if (
+        method === 'GET' &&
+        (url.pathname === '/check' || url.pathname === '/ls' || url.pathname === '/sessions')
+      ) {
         const host = url.searchParams.get('host') ?? LOCAL_HOST;
         if (!isLocalHost(host) && !(await listSshHosts()).includes(host)) {
           return json(res, 400, { error: `unknown SSH host: ${host}` });
         }
         if (url.pathname === '/check') return json(res, 200, await checkHost(host));
+        if (url.pathname === '/sessions') {
+          try {
+            return json(res, 200, { sessions: await listClaudeSessions(host) });
+          } catch (err) {
+            return json(res, 200, { sessions: [], error: (err as Error).message });
+          }
+        }
         const raw = (url.searchParams.get('path') ?? '~').slice(0, 1000);
         if (raw.includes('\0')) return json(res, 400, { error: 'invalid path' });
         try {

@@ -73,6 +73,7 @@ import {
   useAssets,
 } from '@/lib/assets';
 import { dragHasFiles } from '@/lib/dom';
+import { formatSize } from '@/lib/format';
 import { format, useLocale } from '@/lib/use-locale';
 import { cn, pad2 } from '@/lib/utils';
 
@@ -2111,10 +2112,4 @@ function formatAssetDate(timestamp: number, locale: string, includeTime = false)
 function assetDateTime(timestamp: number): string | undefined {
   const date = new Date(timestamp);
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
-}
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }

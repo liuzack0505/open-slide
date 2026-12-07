@@ -90,9 +90,13 @@ const SSH_SHARED_OPTIONS = [
   'ControlPersist=10m',
 ];
 
-export function runSsh(host: string, command: string): Promise<{ stdout: string; stderr: string }> {
+export function runSsh(
+  host: string,
+  command: string,
+  input?: string,
+): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
-    execFile(
+    const child = execFile(
       'ssh',
       [...SSH_SHARED_OPTIONS, '--', host, command],
       { timeout: SSH_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 },
@@ -109,6 +113,7 @@ export function runSsh(host: string, command: string): Promise<{ stdout: string;
         resolve({ stdout: String(stdout), stderr: String(stderr) });
       },
     );
+    if (input !== undefined) child.stdin?.end(input);
   });
 }
 

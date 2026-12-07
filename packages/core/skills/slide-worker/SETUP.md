@@ -71,7 +71,9 @@ Anything else is denied, and the worker reports it in its `progress.md` as `deni
 From the laptop:
 
 ```bash
-ssh -o BatchMode=yes <alias> 'command -v claude && claude --version'
+ssh -o BatchMode=yes <alias> 'command -v claude && claude --version && python3 --version'
 ```
+
+`python3` (any 3.x, standard library only) runs the session digest for session sources.
 
 The `slide-worker` skill itself is copied to the server's `~/.claude/skills/` automatically at the start of every run.

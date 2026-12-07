@@ -1,28 +1,11 @@
 import { Check, MessageSquare, Trash2 } from 'lucide-react';
 import { useMemo } from 'react';
+import { relativeTime } from '@/lib/format';
 import { useLocale } from '@/lib/use-locale';
 import { useSlideTitles } from '@/lib/use-slide-titles';
 import { cn } from '@/lib/utils';
 import type { AgentSessionSummary } from '../../../agent/types';
 import { ProviderLogo } from './provider-logo';
-
-const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
-  ['year', 365 * 24 * 3600],
-  ['month', 30 * 24 * 3600],
-  ['week', 7 * 24 * 3600],
-  ['day', 24 * 3600],
-  ['hour', 3600],
-  ['minute', 60],
-];
-
-function relativeTime(iso: string, locale: string, now: number): string {
-  const seconds = (Date.parse(iso) - now) / 1000;
-  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style: 'short' });
-  for (const [unit, size] of UNITS) {
-    if (Math.abs(seconds) >= size) return rtf.format(Math.round(seconds / size), unit);
-  }
-  return rtf.format(0, 'second');
-}
 
 export function HistoryView({
   sessions,

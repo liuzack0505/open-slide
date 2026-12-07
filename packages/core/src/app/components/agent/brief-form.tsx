@@ -1,15 +1,7 @@
-import { ChevronUp, CornerLeftUp, Folder, FolderOpen, Plus, Trash2 } from 'lucide-react';
+import { ChevronUp, FolderOpen, Plus, Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import {
-  cachedListing,
-  checkHost,
-  fetchBrief,
-  fetchSshHosts,
-  type HostStatus,
-  joinPath,
-  listFolder,
-} from '@/lib/agent/story';
+import { checkHost, fetchBrief, fetchSshHosts, type HostStatus } from '@/lib/agent/story';
 import { cn } from '@/lib/utils';
 import {
   type BriefField,
@@ -27,12 +19,10 @@ import {
   stampToInput,
   withReadyBy,
 } from '../../../agent/brief';
-import type {
-  AgentPermissionMode,
-  AgentProviderId,
-  FolderEntry,
-  FolderListing,
-} from '../../../agent/types';
+import type { AgentPermissionMode, AgentProviderId } from '../../../agent/types';
+import { inputClass } from './brief-input';
+import { FolderBrowser } from './folder-browser';
+import { SessionField } from './session-picker';
 
 export type BriefFormProps = {
   slideId: string | null;
@@ -42,9 +32,6 @@ export type BriefFormProps = {
 };
 
 const LOCAL_STATUS: HostStatus = { state: 'ready' };
-
-const inputClass =
-  'h-7 w-full min-w-0 rounded-[5px] border border-border bg-background px-2 text-[12px] outline-none placeholder:text-muted-foreground/60 focus-visible:border-foreground/40 aria-invalid:border-destructive';
 
 export function BriefForm({
   slideId,
@@ -335,6 +322,13 @@ function SourceRow({
   onRemove?: () => void;
 }) {
   const [browsing, setBrowsing] = useState(false);
+  const [wantsSession, setWantsSession] = useState(false);
+  const kind = source.session || wantsSession ? 'session' : 'folder';
+  const setKind = (next: 'folder' | 'session') => {
+    setWantsSession(next === 'session');
+    onChange(next === 'folder' ? { session: '' } : { path: '', files: [] });
+    setBrowsing(false);
+  };
   const options =
     hosts.includes(source.host) || isLocalHost(source.host) ? hosts : [source.host, ...hosts];
   return (
@@ -343,7 +337,10 @@ function SourceRow({
         <select
           className={cn(inputClass, 'w-auto max-w-[55%] flex-1')}
           value={source.host}
-          onChange={(e) => onChange({ host: e.target.value, path: '', files: [] })}
+          onChange={(e) => {
+            setWantsSession(kind === 'session');
+            onChange({ host: e.target.value, session: '', path: '', files: [] });
+          }}
         >
           <option value={LOCAL_HOST}>Local (this Mac)</option>
           {options.map((h) => (
@@ -364,24 +361,51 @@ function SourceRow({
           </button>
         )}
       </div>
-      <div className="flex items-center gap-1">
-        <input
-          className={inputClass}
-          value={source.path}
-          onChange={(e) => onChange({ path: e.target.value, files: [] })}
-          placeholder={isLocalHost(source.host) ? '~/experiments/run-3' : '~/exp (on the server)'}
-        />
-        <Button
-          size="xs"
-          variant="ghost"
-          disabled={status?.state === 'needs-login'}
-          onClick={() => setBrowsing((b) => !b)}
-          title="Browse folders"
-        >
-          {browsing ? <ChevronUp className="size-3.5" /> : <FolderOpen className="size-3.5" />}
-        </Button>
+      <div className="flex gap-0.5 rounded-[5px] bg-muted/50 p-0.5 text-[11px]">
+        {(['folder', 'session'] as const).map((option) => (
+          <button
+            key={option}
+            type="button"
+            onClick={() => setKind(option)}
+            className={cn(
+              'flex-1 rounded-[4px] py-0.5',
+              kind === option
+                ? 'bg-background font-medium shadow-sm'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {option === 'folder' ? 'Folder' : 'Claude session'}
+          </button>
+        ))}
       </div>
-      {browsing && (
+      {kind === 'session' && (
+        <SessionField
+          host={source.host}
+          value={source.session}
+          disabled={status?.state === 'needs-login'}
+          onPick={(session) => onChange({ session })}
+        />
+      )}
+      {kind === 'folder' && (
+        <div className="flex items-center gap-1">
+          <input
+            className={inputClass}
+            value={source.path}
+            onChange={(e) => onChange({ path: e.target.value, files: [] })}
+            placeholder={isLocalHost(source.host) ? '~/experiments/run-3' : '~/exp (on the server)'}
+          />
+          <Button
+            size="xs"
+            variant="ghost"
+            disabled={status?.state === 'needs-login'}
+            onClick={() => setBrowsing((b) => !b)}
+            title="Browse folders"
+          >
+            {browsing ? <ChevronUp className="size-3.5" /> : <FolderOpen className="size-3.5" />}
+          </Button>
+        </div>
+      )}
+      {kind === 'folder' && browsing && (
         <FolderBrowser
           host={source.host}
           start={source.path || '~'}
@@ -425,113 +449,5 @@ function HostBadge({ status }: { status: HostStatus | undefined }) {
     <span title={status.error} className={cn('shrink-0 text-[10.5px]', badge.className)}>
       ● {badge.label}
     </span>
-  );
-}
-
-const entryToken = (entry: FolderEntry) => (entry.dir ? `${entry.name}/` : entry.name);
-
-function FolderBrowser({
-  host,
-  start,
-  ticked,
-  onPick,
-}: {
-  host: string;
-  start: string;
-  ticked: string[];
-  onPick: (path: string, files: string[]) => void;
-}) {
-  const [target, setTarget] = useState(start);
-  const [listing, setListing] = useState<FolderListing | null>(null);
-  const [picked, setPicked] = useState<string[]>(ticked);
-  const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    let live = true;
-    const cached = cachedListing(host, target);
-    if (cached) setListing(cached);
-    // A cached folder shows at once; the fetch still runs to refresh it and to
-    // prefetch the next level down.
-    setLoading(!cached);
-    void listFolder(host, target)
-      .then((r) => {
-        if (live && !(cached && r.error)) setListing(r);
-      })
-      .catch((err: Error) => {
-        if (live && !cached) setListing({ path: target, entries: [], error: err.message });
-      })
-      .finally(() => live && setLoading(false));
-    return () => {
-      live = false;
-    };
-  }, [host, target]);
-
-  const here = listing?.path || target;
-  const open = (name: string) => {
-    setPicked([]);
-    setTarget(joinPath(here, name));
-  };
-  const up = () => {
-    setPicked([]);
-    setTarget(here.replace(/\/[^/]+\/?$/, '') || '/');
-  };
-  const toggle = (name: string) =>
-    setPicked((prev) => (prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name]));
-
-  return (
-    <div className="rounded-[5px] border border-hairline bg-muted/30">
-      <div className="flex items-center gap-1 border-b border-hairline px-1.5 py-1">
-        <button
-          type="button"
-          aria-label="Up one folder"
-          onClick={up}
-          className="text-muted-foreground hover:text-foreground [&_svg]:size-3.5"
-        >
-          <CornerLeftUp />
-        </button>
-        <span className="min-w-0 flex-1 truncate font-mono text-[10.5px]" title={here}>
-          {here}
-        </span>
-      </div>
-      <ul className="max-h-44 overflow-y-auto py-0.5">
-        {loading && <li className="px-2 py-1 text-[11px] text-muted-foreground">Loading…</li>}
-        {!loading && listing?.error && (
-          <li className="px-2 py-1 text-[11px] text-destructive">{listing.error}</li>
-        )}
-        {!loading &&
-          listing?.entries.map((entry) => (
-            <li key={entry.name} className="flex items-center gap-1.5 px-2 py-0.5 hover:bg-muted">
-              <input
-                type="checkbox"
-                aria-label={`Fetch ${entry.name}`}
-                checked={picked.includes(entryToken(entry))}
-                onChange={() => toggle(entryToken(entry))}
-              />
-              {entry.dir ? (
-                <button
-                  type="button"
-                  onClick={() => open(entry.name)}
-                  className="flex min-w-0 items-center gap-1 text-left text-[11.5px] hover:underline [&_svg]:size-3 [&_svg]:shrink-0"
-                >
-                  <Folder className="text-muted-foreground" />
-                  <span className="truncate">{entry.name}</span>
-                </button>
-              ) : (
-                <span className="truncate text-[11.5px] text-foreground/80">{entry.name}</span>
-              )}
-            </li>
-          ))}
-      </ul>
-      <div className="flex items-center justify-end gap-1 border-t border-hairline px-1.5 py-1">
-        <span className="mr-auto text-[10.5px] text-muted-foreground">
-          {picked.length
-            ? `${picked.length} ticked`
-            : 'Tick what to fetch, or use the whole folder'}
-        </span>
-        <Button size="xs" disabled={loading} onClick={() => onPick(here, picked)}>
-          Use this folder
-        </Button>
-      </div>
-    </div>
   );
 }

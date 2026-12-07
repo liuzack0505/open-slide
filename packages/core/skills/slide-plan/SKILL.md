@@ -33,7 +33,7 @@ Pick the deck title. Done when every header field is known.
 
 ## 2. Survey every source
 
-Follow [`REMOTE.md`](REMOTE.md): local sources yourself; each remote source through R1–R5 with a `survey` job. Start the remote surveys first and work on local sources while they run.
+Follow [`REMOTE.md`](REMOTE.md): local sources yourself; each remote server through R1–R5 with one `survey` job for all of its sources. A session source starts from the session's digest (REMOTE.md, **Session sources**). Start the remote surveys first and work on local sources while they run.
 
 Each survey gives, per section of the outline:
 
@@ -104,7 +104,7 @@ The user may add, drop, rename or reorder a section, or drop a bridge: replan wh
 
 ## 6. Produce assets
 
-- **Remote sources**: one `produce` job per source holding all of its steps, run detached (R3–R6 in `REMOTE.md`). Start every remote job before working on local ones.
+- **Remote sources**: one `produce` job per server holding the steps of all its sources, run detached (R3–R6 in `REMOTE.md`). Start every remote job before working on local ones.
 - **Local sources**: produce into `slides/<id>/assets/` yourself.
 - **Rules for every asset**: result images copied as-is into `assets/pictures/` (PDF/EPS → PNG at 300 dpi); code-generated figures into `assets/figures/` as SVG (PNG when SVG is impractical), neutral style (white background, dark gray text, sans-serif, colorblind-safe palette); videos into `assets/videos/` (H.264 MP4, ≤ 1920 px wide) with a backup still.
 - **Trace** every number: a `number` row in `manifest.csv` naming the file it was read from or the computation. A number you cannot trace is written `[TODO: verify]`.

@@ -1,6 +1,6 @@
 ---
 name: slide-worker
-description: Internal worker for open-slide's slide-plan and slide-patch, run on a research server with `claude -p "/slide-worker <job file>"`. Surveys a results folder or produces slide assets into a staging folder and zips them. Never use it unless a job file is given.
+description: Internal worker for open-slide's slide-plan and slide-patch, run on a research server with `claude -p "/slide-worker <job file>"`. Surveys the results sources on this server or produces slide assets into a staging folder and zips them. Never use it unless a job file is given.
 disable-model-invocation: true
 argument-hint: "<job file>"
 ---
@@ -11,19 +11,24 @@ You run headless on a server, started by an open-slide agent on the user's lapto
 
 ## Rules
 
-- **Read anywhere** the job needs; **write only inside the job's `Staging` folder** (and the `Zip` path). Never change, move or delete anything in `Workdir` or elsewhere.
-- Run the source's own scripts with their own environment (a `venv/`, `.venv/`, conda env or `requirements.txt` in `Workdir`; look at its README). Redirect their outputs into `Staging` with their output flags; when a script can only write into the repo, copy it into `Staging/tmp/` and run the copy.
+- **Read anywhere** the job needs; **write only inside the job's `Staging` folder** (and the `Zip` path). Never change, move or delete anything in a source's `Workdir` or elsewhere.
+- Run a source's own scripts from its `Workdir` with their own environment (a `venv/`, `.venv/`, conda env or `requirements.txt` there; look at its README). Redirect their outputs into `Staging` with their output flags; when a script can only write into the repo, copy it into `Staging/tmp/` and run the copy.
 - Keep `Staging/progress.md` current: one line per step started, finished or failed, with the time (`date '+%H:%M'`).
 - A tool you need is denied → note it in `progress.md` as `denied: <command>`, skip what depends on it, and go on.
 - End every job by writing `Staging/DONE` with `ok`, or `failed: <one line>` — even after an error. The laptop waits for this file.
 
 ## Mode: survey
 
-Explore `Workdir`, starting from the job's `Files`, so the deck rests on what actually exists. Write `Staging/survey.md`:
+Survey every source under the job's `## Sources`, one after another, so the deck rests on what actually exists. For a folder source, explore its `Workdir`, starting from its `Files`. Sources on one server often describe the same experiment: when one leads into another's folder, say so instead of surveying it twice.
+
+**A source with a `Session:` line** starts from the session the user ran the experiments in. Run `python3 ~/.claude/skills/slide-worker/digest.py <session> <Staging>/session-<first 8 characters of the id>` and read the `digest.md` it writes: the summary sections first (folders touched, files written, longest and failed commands, user prompts), then search the timeline with the Grep tool (not shell `grep`, which the allow-list denies) for each section of the outline. When `Workdir` is `from session`, use the digest's start folder. Explore that folder and every folder the digest lists that bears on the outline. The session is a lead: check every file it names on disk, read every number again from its file, and write a number only the conversation states as `[TODO: verify]`. Add a `## From the session — S<n>` section for it (below).
+
+Write `Staging/survey.md`:
 
 ```markdown
-# Survey — <Workdir>
+# Survey — <hostname>
 Machine: <hostname>, <GPU from nvidia-smi or "no GPU">, <free disk in Staging>
+Sources: S1 <Workdir or session id>, S2 …
 
 ## <section of the outline from the job's Context>
 Existing:
@@ -35,16 +40,27 @@ Scripts:
 Numbers:
 - <value> <unit> — <what it is>; source: <file and field, or computation>
 Candidate steps:
-- <step id>: <what it would make>
+- <step id> (S<n>): <what it would make>
   full: <spec in one line>, est. <duration>
   cheaper: <spec in one line>, est. <duration>
+```
+
+For each session source, end with:
+
+```markdown
+## From the session — S<n>
+Ran: <scripts, commands and configs that produced the results>
+Findings: <results and conclusions stated in the chat, each with the file that holds it, or [TODO: verify]>
+Dead ends: <what failed and how it was fixed>
+Run times: <long steps and how long they took>
+Missing now: <files the session wrote that are gone>
 ```
 
 A section with nothing usable says `none found` and what you looked for. Estimates come from earlier run logs, the data size and the GPU; say which. Then write `DONE`.
 
 ## Mode: produce
 
-Run the job's **Steps** in order (independent long steps may run in parallel when the GPU allows), each in its `Version`. For each step:
+Run the job's **Steps** in order (independent long steps may run in parallel when the GPU allows), each in its `Version`, from the `Workdir` of its `Source`. For each step:
 
 - Write its output to `Staging/<Output>` (the path starts with `assets/`).
 - **Pictures** are copied as-is; PDF/EPS become PNG at 300 dpi.

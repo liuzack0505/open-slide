@@ -49,18 +49,42 @@ Previous decks: slides/old-talk
 
 Reopening the form parses these lines back.
 
+### Session sources
+
+A source can be a Claude Code session the user ran the experiments in, instead
+of a folder: `- <host>:session=<id> — <what to take>`. It has no folder or
+ticked files: the agent picks the folders to explore from the digest.
+
+- The form's source row switches between **Folder** and **Claude session**.
+  The session list for the host (`GET /__story/sessions`) shows each session's
+  name (custom, else Claude's title), start folder, last activity, size and
+  first prompt, with search and a paste-an-id option. It reads only the first
+  256 KB and last 1 MB of each transcript (0.06 s for 11 sessions on a server).
+- `slide-worker/digest.py` (standard-library Python, shipped with the worker)
+  turns the session, the sessions it continued in and its helper agents into
+  `digest.md`: folders touched (existing only), files written (missing ones
+  marked), longest and failed commands, user prompts, timeline. 172 MB → 0.8 MB
+  in about a second. The session is never changed and never leaves the server.
+- The survey starts from the digest and still checks every file on disk and
+  reads every number from its file; numbers only the chat states are
+  `[TODO: verify]`. `survey.md` gains a `## From the session` section: what
+  ran, findings, dead ends, run times, files missing now.
+- One session per source row; Claude Code sessions only (no Codex).
+
 ## Skills (shipped from `packages/core/skills/`, installed by `sync:skills`)
 
 - `slide-plan` — reads the brief, surveys every source, plans the story locally,
   produces assets, then continues into `slide-plan-build`.
   - Local source: the panel agent surveys and produces directly into the deck.
-  - Remote source: syncs `slide-worker` to the server's `~/.claude/skills/`,
+  - Remote sources: syncs `slide-worker` to the server's `~/.claude/skills/`,
     runs `ssh <alias> claude -p "/slide-worker <job file>"` detached (`nohup`)
-    for the survey and then the produce job. The agent waits with repeated
-    checks (each up to 9 min, Bash timeout 10 min) until the worker writes
-    `DONE`; a saved process id tells a running job from a crashed one. The
-    produce job writes an asset zip on the server, fetched with `scp` into
-    `slides/<id>/assets/`.
+    for the survey and then the produce job. One job per server covers every
+    source on it, so its files are named by the host alone (no per-source
+    suffixes) and one worker can connect a session with the folder it wrote.
+    The agent waits with repeated checks (each up to 9 min, Bash timeout
+    10 min) until the worker writes `DONE`; a saved process id tells a running
+    job from a crashed one. The produce job writes an asset zip on the server,
+    fetched with `scp` into `slides/<id>/assets/`.
   - Stops only when `Review: on` (plan approval) or when a production step would
     end after "Ready by" (per step: full or cheaper version).
 - `slide-plan-build` — builds `slides/<id>/index.tsx` from `plan/` + `assets/`

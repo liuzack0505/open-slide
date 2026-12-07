@@ -23,11 +23,19 @@ const brief: StoryBrief = {
   sources: [
     {
       host: 'RTX5090-server-2',
+      session: '',
       path: '~/exp/two-step',
       fetch: 'mask acceptance results',
       files: ['masks/', 'poses/'],
     },
-    { host: 'local', path: '~/data/objects', fetch: '', files: [] },
+    { host: 'local', session: '', path: '~/data/objects', fetch: '', files: [] },
+    {
+      host: 'DSX',
+      session: '40fdb25d-2b5b-4467-b171-a443e58e671a',
+      path: '',
+      fetch: 'reconstruction runs',
+      files: [],
+    },
   ],
   previousDecks: 'slides/old-talk',
   theme: '',
@@ -58,7 +66,7 @@ describe('brief header', () => {
   it('reports missing required fields and remote hosts', () => {
     expect(missingBriefFields(emptyBrief())).toEqual(['topic', 'audience', 'report', 'sources']);
     expect(missingBriefFields(brief)).toEqual([]);
-    expect(remoteHosts(brief)).toEqual(['RTX5090-server-2']);
+    expect(remoteHosts(brief)).toEqual(['RTX5090-server-2', 'DSX']);
   });
 });
 
@@ -70,7 +78,7 @@ describe('brief block', () => {
     expect(got?.text).toBe('Let us fill the brief.');
     expect(got?.brief).toEqual({
       topic: 'Masks',
-      sources: [{ host: 'DSX', path: '/data', fetch: '', files: [] }],
+      sources: [{ host: 'DSX', session: '', path: '/data', fetch: '', files: [] }],
     });
     expect(stripBriefBlock(reply)).toBe('Let us fill the brief.');
   });
@@ -104,8 +112,43 @@ describe('ready by', () => {
   it('parses files from a source line with or without a fetch note', () => {
     const plan = 'Sources:\n- DSX:~/exp — masks; files: a/, b.csv\n- local:~/data — files: x.png\n';
     expect(parseBriefHeader(plan).sources).toEqual([
-      { host: 'DSX', path: '~/exp', fetch: 'masks', files: ['a/', 'b.csv'] },
-      { host: 'local', path: '~/data', fetch: '', files: ['x.png'] },
+      { host: 'DSX', session: '', path: '~/exp', fetch: 'masks', files: ['a/', 'b.csv'] },
+      { host: 'local', session: '', path: '~/data', fetch: '', files: ['x.png'] },
     ]);
+  });
+});
+
+describe('session sources', () => {
+  it('writes a session without a folder or files, and drops them when reading', () => {
+    const plan = serializeBriefHeader({
+      ...emptyBrief(),
+      topic: 't',
+      sources: [
+        { host: 'DSX', session: 'abc-123', path: '~/exp', fetch: 'runs', files: ['a/'] },
+        { host: 'local', session: 'def-456', path: '', fetch: '', files: [] },
+      ],
+    });
+    expect(plan).toContain('- DSX:session=abc-123 — runs\n');
+    expect(plan).toContain('- local:session=def-456\n');
+    expect(
+      parseBriefHeader('Sources:\n- DSX:session=abc-123 ~/old — runs; files: a/\n').sources,
+    ).toEqual([{ host: 'DSX', session: 'abc-123', path: '', fetch: 'runs', files: [] }]);
+  });
+
+  it('drops a folder and files the agent sends with a session', () => {
+    const got = extractBriefBlock(
+      '<open-slide-brief>{"sources":[{"host":"DSX","session":"abc-123","path":"/x","files":["a"]}]}</open-slide-brief>',
+    );
+    expect(got?.brief.sources).toEqual([
+      { host: 'DSX', session: 'abc-123', path: '', fetch: '', files: [] },
+    ]);
+  });
+
+  it('counts a session alone as a source', () => {
+    const brief = {
+      ...emptyBrief(),
+      sources: [{ host: 'DSX', session: 'abc-123', path: '', fetch: '', files: [] }],
+    };
+    expect(missingBriefFields(brief)).not.toContain('sources');
   });
 });

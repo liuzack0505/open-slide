@@ -1,5 +1,5 @@
 import type { StoryBrief } from '../../../agent/brief';
-import type { FolderListing } from '../../../agent/types';
+import type { ClaudeSession, FolderListing } from '../../../agent/types';
 import { post, request } from './request';
 
 export type HostStatus = { state: 'checking' | 'ready' | 'needs-login'; error?: string };
@@ -21,6 +21,20 @@ export function fetchBrief(slideId: string): Promise<{ brief: StoryBrief; exists
 
 export async function saveBrief(slideId: string, brief: StoryBrief): Promise<void> {
   await request('/__story/brief', post({ slideId, brief }));
+}
+
+const sessionCache = new Map<string, ClaudeSession[]>();
+
+export const cachedSessions = (host: string) => sessionCache.get(host);
+
+export async function fetchSessions(
+  host: string,
+): Promise<{ sessions: ClaudeSession[]; error?: string }> {
+  const result = await request<{ sessions: ClaudeSession[]; error?: string }>(
+    `/__story/sessions?host=${encodeURIComponent(host)}`,
+  );
+  if (!result.error) sessionCache.set(host, result.sessions);
+  return result;
 }
 
 // Lives for the page, so a folder seen once reopens at once in any browser panel.

@@ -165,6 +165,15 @@ export function sessionSummary(session: AgentSession): AgentSessionSummary {
   return summary;
 }
 
+export type ClaudeSession = {
+  id: string;
+  title: string | null;
+  cwd: string | null;
+  firstPrompt: string | null;
+  modified: string;
+  size: number;
+};
+
 export type FolderEntry = { name: string; dir: boolean };
 export type FolderListing = {
   path: string;
