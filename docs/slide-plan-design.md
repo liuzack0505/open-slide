@@ -92,6 +92,12 @@ ticked files: the agent picks the folders to explore from the digest.
   patch zip): surgical page edits, a zip patch always takes the next free deck
   number (renumbered without asking), the same patch (same hash as it arrived)
   skipped. Records applied patches in `plan/build.json` (source → deck number).
+  - Page rules live in `slide-plan-build/references/slide-rules.md` and cover
+    only **what** a page shows (one message, one graphic, layout type, text
+    kept to a glance, one focus; minimum parts: title, stage, page number).
+    **How** it looks is the theme's, or open-slide's defaults without one; the
+    skills make no look choices. Produced figures take the theme's background,
+    text and accent (`Colors:` in the produce job), neutral without a theme.
 - `slide-patch` — content change: same survey/produce loop for new assets only
   (servers return asset zips), writes `plan/patches/patch-<n>.md` and updates
   the plan, then `slide-plan-build` applies it.

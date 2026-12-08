@@ -9,10 +9,10 @@ argument-hint: "[zip in slides/<id>/assets/]"
 You turn a story plan into pages of an open-slide deck, and you apply the plan's patches to a deck you built. Read these first:
 
 - [`references/handoff-schema.md`](references/handoff-schema.md): the plan folder, the zips and `build.json`.
-- [`references/layout-rules.md`](references/layout-rules.md): how a built page must look.
+- [`references/slide-rules.md`](references/slide-rules.md): what a built page shows (message, graphic, text). Its look comes from the theme.
 - The `slide-authoring` skill: the file contract, the 1920×1080 canvas, type scale, `design` const, assets, `notes`, previewing, self-review. Everything it says holds, with one exception: a planned deck also keeps its `plan/` folder next to `index.tsx` and `assets/`.
 
-The plan decides **what each slide is about**: its title, its assets, the information available for it, and the speaker notes. You decide **what the audience sees**: you distill each slide to its core idea, choose the layout and the colors, and leave the detail to the notes. On-slide content is source material, never text to paste.
+The plan decides **what each slide is about**: its title, its assets, the information available for it, and the speaker notes. You decide **what the audience sees**: you distill each slide to its core idea, choose the layout, and leave the detail to the notes. The look is the theme's. On-slide content is source material, never text to paste.
 
 Some things stay **exact**: the Title, every number and its unit, table cell values (you may show fewer rows or columns, never different values), names, terms and metric labels, and the Notes.
 
@@ -35,10 +35,10 @@ Done when the plan is read, every asset and icon is on disk, and the mode is kno
 
 ## 2. Design
 
-- **Look.** When the header names a theme, read `themes/<theme>.md` and follow it. Otherwise choose one restrained direction for the whole deck: one type pair, base colors, one accent and at most one second color, written once in the `design` const.
+- **Look.** When the header names a theme, read `themes/<theme>.md` and follow it: its `design` const, palette, type, layout and fixed components. Otherwise use open-slide's defaults: the default `design` const and the `slide-authoring` canvas and type scale. Make no look choices of your own; a look change is the user's, through the Design panel, a theme or the inspector.
 - **Pages.** Design every planned slide before writing any:
   - the **core idea**: the one thing the audience must take from this slide
-  - the **layout type** from the layout rules, with the `main` asset or figure on the stage
+  - the **layout type** from the slide rules, with the `main` asset or figure on the stage
   - the **focus**: the element marked `[focus]`, or the one that carries the core idea
   - what happens to each `support` asset: a side note, its own page, or left out
   - whether the navigator rule applies
@@ -54,9 +54,9 @@ Write `slides/<id>/index.tsx` following `slide-authoring` (page by page, keeping
 For each planned slide:
 
 - Title from **Title**, exactly.
-- The stage built as designed in step 2, following the layout rules.
+- The stage built as designed in step 2, following the slide rules.
 - Assets imported from `./assets/…` with the plan's paths; a video with `new URL('./assets/videos/…', import.meta.url).href`, its backup still as the `poster`.
-- Native figures drawn in React/inline SVG from their spec: elements and labels from **Elements**, order and connections from **Structure**; direction, spacing, position and color are yours. No chart libraries.
+- Native figures drawn in React/inline SVG from their spec: elements and labels from **Elements**, order and connections from **Structure**; direction, spacing and position are yours, colors come from the theme or the `design` const. No chart libraries.
 - A `[TODO: verify]` number stays visible on the page exactly as written, so it cannot be presented by accident.
 - An asset the plan marks as a placeholder becomes an `<ImagePlaceholder hint="…" />`.
 - Speaker notes from **Notes**, word for word, in the `notes` export, index-aligned with the pages. When you leave On-slide content off the page and the Notes do not already say it, append it under a line `From the slide:`.
@@ -67,7 +67,7 @@ Done when every planned slide exists as a page, built as designed.
 
 ## 4. Self-check
 
-Preview every page you built or rebuilt (see **Previewing a page visually** in `slide-authoring`), run the **Checks** of the layout rules and the `slide-authoring` self-review on it, and also look for missing or broken assets and any exact item that changed. Fix what you find by rearranging, dividing the page or moving detail to the notes, never by shrinking text below the type scale. Without a running dev server or a browser tool, skip the visual check and list it under **Needs you**.
+Preview every page you built or rebuilt (see **Previewing a page visually** in `slide-authoring`), run the **Checks** of the slide rules and the `slide-authoring` self-review on it, and also look for missing or broken assets and any exact item that changed. Fix what you find by rearranging, dividing the page or moving detail to the notes, never by shrinking text below the type scale. Without a running dev server or a browser tool, skip the visual check and list it under **Needs you**.
 
 Done when every page passes, or its remaining issue is a **Needs you** item.
 

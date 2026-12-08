@@ -93,7 +93,7 @@ Chart (charts only): <type: bar | line | pie | scatter>; series and data as a Ma
 ```
 
 - **`[focus]`** marks the one element, bar or cell the audience must see first. At most one per figure.
-- **Structure** states meaning only. Name a group only when the grouping is itself information; `slide-plan-build` draws a labelled container around each named group and around nothing else.
+- **Structure** states meaning only. Name a group only when the grouping is itself information; `slide-plan-build` shows each named group as one group with its name visible (how is the theme's) and groups nothing else.
 - The spec names no colors.
 
 ## manifest.csv

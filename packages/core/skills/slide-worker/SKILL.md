@@ -64,7 +64,7 @@ Run the job's **Steps** in order (independent long steps may run in parallel whe
 
 - Write its output to `Staging/<Output>` (the path starts with `assets/`).
 - **Pictures** are copied as-is; PDF/EPS become PNG at 300 dpi.
-- **Figures** are SVG (PNG when SVG is impractical), neutral style: white background, dark gray text, a sans-serif font, a colorblind-safe palette, no title baked in.
+- **Figures** are SVG (PNG when SVG is impractical) in the job's `Colors`: its background and text, the accent for the one series or bar that matters; `neutral` means a white background and dark gray text. Always a sans-serif font, a colorblind-safe palette for the other series, no title baked in.
 - **Videos** are H.264 MP4, at most 1920 px wide, with a backup still `<name>.still.png` from a representative frame.
 - Check the spec's sanity checks on the result (open the image; look at a few frames).
 - Read the job's **Numbers** from their sources.

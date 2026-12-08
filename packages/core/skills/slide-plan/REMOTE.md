@@ -60,6 +60,7 @@ Deck: <id>
 Staging: ~/slideplan-out/<id>/<label>
 Zip: ~/slideplan-out/<id>/<id>-<label>-<mode>-<n>.zip   (produce only)
 Ready by: <YYYY-MM-DD HH:mm>
+Colors: bg <hex> / text <hex> / accent <hex>   (produce only; the theme's palette, or "neutral" without a theme)
 
 ## Sources
 ### S1

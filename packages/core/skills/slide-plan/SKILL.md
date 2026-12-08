@@ -106,7 +106,7 @@ The user may add, drop, rename or reorder a section, or drop a bridge: replan wh
 
 - **Remote sources**: one `produce` job per server holding the steps of all its sources, run detached (R3–R6 in `REMOTE.md`). Start every remote job before working on local ones.
 - **Local sources**: produce into `slides/<id>/assets/` yourself.
-- **Rules for every asset**: result images copied as-is into `assets/pictures/` (PDF/EPS → PNG at 300 dpi); code-generated figures into `assets/figures/` as SVG (PNG when SVG is impractical), neutral style (white background, dark gray text, sans-serif, colorblind-safe palette); videos into `assets/videos/` (H.264 MP4, ≤ 1920 px wide) with a backup still.
+- **Rules for every asset**: result images copied as-is into `assets/pictures/` (PDF/EPS → PNG at 300 dpi); code-generated figures into `assets/figures/` as SVG (PNG when SVG is impractical), in the deck's **figure colors**: when the header names a theme, its background, text and accent from the palette in `themes/<theme>.md`; otherwise neutral (white background, dark gray text). Always sans-serif and a colorblind-safe palette for the series; videos into `assets/videos/` (H.264 MP4, ≤ 1920 px wide) with a backup still.
 - **Trace** every number: a `number` row in `manifest.csv` naming the file it was read from or the computation. A number you cannot trace is written `[TODO: verify]`.
 
 While jobs run, write the plan (step 7). Done when every job has finished (or failed and is listed) and every asset exists on disk with a manifest row.
