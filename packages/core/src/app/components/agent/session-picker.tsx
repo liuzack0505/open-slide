@@ -10,7 +10,7 @@ import { inputClass } from './brief-input';
 
 const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const sessionLabel = (s: ClaudeSession) => s.title || s.firstPrompt || 'Untitled session';
+const sessionLabel = (s: ClaudeSession) => s.title || 'Untitled session';
 
 export function SessionField({
   host,
@@ -51,8 +51,7 @@ export function SessionField({
   const picked = sessions?.find((s) => s.id === value);
   const q = query.trim().toLowerCase();
   const shown = (sessions ?? []).filter(
-    (s) =>
-      !q || [s.id, s.title, s.cwd, s.firstPrompt].some((field) => field?.toLowerCase().includes(q)),
+    (s) => !q || [s.id, s.title, s.cwd].some((field) => field?.toLowerCase().includes(q)),
   );
   const pastedId = SESSION_ID_RE.test(query.trim()) && !shown.some((s) => s.id === query.trim());
 
@@ -91,7 +90,7 @@ export function SessionField({
             )}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by name, folder or prompt, or paste a session id"
+            placeholder="Search by name or folder, or paste a session id"
           />
           <ul className="max-h-48 overflow-y-auto py-0.5">
             {!sessions && !error && (

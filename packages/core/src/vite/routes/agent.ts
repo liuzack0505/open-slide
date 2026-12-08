@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ViteDevServer } from 'vite';
 import { readPlanBrief, remoteTrustForDeck } from '../../agent/plan-file.ts';
+import { PLAN_LOCKED, startsPlanCommand } from '../../agent/plan-lock.ts';
 import { extractDeckSlug, stripDeckSlug } from '../../agent/prompt.ts';
 import { createProviders } from '../../agent/providers/index.ts';
 import {
@@ -213,6 +214,7 @@ export function registerAgentRoutes(server: ViteDevServer, ctx: ApiContext): () 
   });
 
   store.subscribe(broadcast);
+  store.subscribe(ctx.planLock.track);
   const close = () => {
     closed ??= (async () => {
       // A turn that ignores its abort must not keep the server from closing.
@@ -339,14 +341,17 @@ export function registerAgentRoutes(server: ViteDevServer, ctx: ApiContext): () 
             return json(res, 400, { error: 'missing text' });
           }
           if (runner.isRunning(id)) return json(res, 409, { error: 'session is already running' });
+          let context = parseContext(body.context);
+          const deck = context?.slideId ?? session.slideId;
+          if (deck && startsPlanCommand(body.text) && ctx.planLock.heldByOther(deck, id)) {
+            return json(res, 409, { error: PLAN_LOCKED });
+          }
           if (
             body.edit !== undefined &&
             !session.items.some((i) => i.id === body.edit && i.kind === 'user')
           ) {
             return json(res, 400, { error: 'unknown message' });
           }
-          let context = parseContext(body.context);
-          const deck = context?.slideId ?? session.slideId;
           const named = deck ? await nameDeckFromPlan(deck) : null;
           if (named && context) context = { ...context, slideId: named };
           await runner.send(id, {

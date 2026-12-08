@@ -169,7 +169,6 @@ export type ClaudeSession = {
   id: string;
   title: string | null;
   cwd: string | null;
-  firstPrompt: string | null;
   modified: string;
   size: number;
 };

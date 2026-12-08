@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import type { ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { Connect } from 'vite';
+import { createPlanLock, type PlanLock } from '../../agent/plan-lock.ts';
 import { resolveSlideEntry } from '../../editing/slide-ops.ts';
 import { foldersManifestPath } from '../../files/folders.ts';
 
@@ -13,6 +14,7 @@ export type ApiContext = {
   manifestPath: string;
   coreVersion: string;
   agentEnabled: boolean;
+  planLock: PlanLock;
 };
 
 export type ApiPluginOptions = {
@@ -38,6 +40,7 @@ export function makeContext(opts: ApiPluginOptions): ApiContext {
     manifestPath,
     coreVersion: opts.coreVersion,
     agentEnabled: opts.agentEnabled,
+    planLock: createPlanLock(),
   };
 }
 

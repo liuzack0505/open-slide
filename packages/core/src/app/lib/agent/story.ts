@@ -1,4 +1,4 @@
-import type { StoryBrief } from '../../../agent/brief';
+import type { BriefSource, StoryBrief } from '../../../agent/brief';
 import type { ClaudeSession, FolderListing, HostCheck, HostFailure } from '../../../agent/types';
 import { post, request } from './request';
 
@@ -38,12 +38,27 @@ export async function checkHost(host: string, fresh: boolean): Promise<HostStatu
   return { state: failure.state, error, hint: failure.hint(host, error) };
 }
 
-export function fetchBrief(slideId: string): Promise<{ brief: StoryBrief; exists: boolean }> {
+export function fetchBrief(
+  slideId: string,
+): Promise<{ brief: StoryBrief; sections: string[]; exists: boolean }> {
   return request(`/__story/brief?slideId=${encodeURIComponent(slideId)}`);
 }
 
-export async function saveBrief(slideId: string, brief: StoryBrief): Promise<void> {
-  await request('/__story/brief', post({ slideId, brief }));
+// `sessionId` is the asking chat: only another chat's running turn locks the plan.
+export async function addPlanSources(
+  slideId: string,
+  sources: BriefSource[],
+  sessionId: string | null,
+): Promise<void> {
+  await request('/__story/sources', post({ slideId, sources, sessionId }));
+}
+
+export async function saveBrief(
+  slideId: string,
+  brief: StoryBrief,
+  sessionId: string | null,
+): Promise<void> {
+  await request('/__story/brief', post({ slideId, brief, sessionId }));
 }
 
 const sessionCache = new Map<string, ClaudeSession[]>();

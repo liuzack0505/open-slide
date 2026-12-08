@@ -1,5 +1,5 @@
 import { UNTITLED_SLIDE_ID_RE } from '../editing/placeholder-id.ts';
-import { normalizeBrief, type StoryBrief } from './brief.ts';
+import { type BriefSource, isFilledSource, normalizeBrief, type StoryBrief } from './brief.ts';
 import { parseQuestions } from './provider.ts';
 import type { AgentQuestion, AgentTurnContext } from './types.ts';
 
@@ -147,6 +147,22 @@ export function rewoundPrompt(text: string): string {
 
 export const SLIDE_PLAN_PROMPT =
   "/slide-plan The brief is saved in the header of this deck's plan/slide-plan.md. Plan, produce and build the deck from it.";
+
+export type PatchRequest = { change: string; structure: string; sources: BriefSource[] };
+
+export function slidePatchPrompt({ change, structure, sources }: PatchRequest): string {
+  const parts = [`/slide-patch ${change.trim() || 'Add the new part below to the plan.'}`];
+  if (structure.trim()) parts.push(`Draft structure of the new part:\n${structure.trim()}`);
+  const added = sources.filter(isFilledSource);
+  if (added.length) {
+    const lines = added.map((s) => {
+      const where = s.session ? `session=${s.session}` : s.path.trim();
+      return `- ${s.host}:${where}${s.fetch.trim() ? ` — ${s.fetch.trim()}` : ''}`;
+    });
+    parts.push(`New sources, already added to the plan header:\n${lines.join('\n')}`);
+  }
+  return parts.join('\n\n');
+}
 
 const BRIEF_RE = /<open-slide-brief>([\s\S]*?)<\/open-slide-brief>/i;
 

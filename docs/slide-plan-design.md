@@ -11,6 +11,7 @@ The story-slide repo is deprecated and untouched.
 | "Story deck from my results" in the agent panel (new blank deck or an existing deck) | brief form |
 | `/slide-plan …` or plain language ("plan my slides from my results") with an incomplete brief | agent replies with an `<open-slide-brief>` block → panel renders the brief form, pre-filled |
 | Brief complete (form submitted, or the message already has everything) | `slide-plan` runs |
+| "Patch the plan" in the agent panel, or its chip above the composer (a deck whose `plan/slide-plan.md` has sections) | patch form → `/slide-patch` |
 | `/slide-patch …` or a content change on a deck that has `plan/slide-plan.md` | `slide-patch` runs |
 | A look change on any deck | built-in: inspector, visual editor, `slide-authoring` |
 
@@ -47,7 +48,30 @@ Sources:
 Previous decks: slides/old-talk
 ```
 
-Reopening the form parses these lines back.
+The form always opens blank; only a brief the agent sends in its reply pre-fills
+its own form. A deck has one plan: on a planned deck the panel offers the patch
+form instead. The plan's `# ` heading is a plan title; no skill writes the deck's
+`meta.title` (the user names the deck in open-slide).
+
+## Patch form
+
+Fields: what to patch (required unless the draft structure says it all), draft
+structure of the new part (the plan's current sections shown above it), the
+plan's sources (read-only) and new source rows (same rows as the brief). Submit
+appends the new sources to the plan header (`POST /__story/sources`, so their
+SSH is approved like the others) and sends `/slide-patch <what to patch>` with
+the draft structure and the new sources in the current chat.
+
+Plan lock: while a chat runs a turn on a deck, its agent may be editing
+`plan/slide-plan.md` with its own tools, and a lock on the file would not stop
+it (Full Access and Codex never ask). So the server refuses, with "wait until it
+finishes" (409), what would start a second plan writer from another chat: the
+brief and patch forms' writes (`POST /__story/brief`, `/__story/sources`, which
+carry the asking chat's id) and a message starting with `/slide-plan`,
+`/slide-plan-build` or `/slide-patch`. The asking chat's own turn never locks it
+out. A plain-language request that leads the agent into a plan skill is not
+caught. If the patch is not sent after its sources were added, a toast says why;
+the sources stay in the header.
 
 ### Session sources
 
@@ -57,9 +81,11 @@ ticked files: the agent picks the folders to explore from the digest.
 
 - The form's source row switches between **Folder** and **Claude session**.
   The session list for the host (`GET /__story/sessions`) shows each session's
-  name (custom, else Claude's title), start folder, last activity, size and
-  first prompt, with search and a paste-an-id option. It reads only the first
-  256 KB and last 1 MB of each transcript (0.06 s for 11 sessions on a server).
+  name in `claude --resume` order (`<session>/custom-title.json`, else the last
+  `custom-title` record anywhere in the file, else the last `ai-title`), start
+  folder, last activity and size, with search by name or folder and a
+  paste-an-id option. The name search maps each transcript and scans it from
+  the end (1.0 s for 31 sessions on a server); the script needs only Python 3.6.
 - `slide-worker/digest.py` (standard-library Python, shipped with the worker)
   turns the session, the sessions it continued in and its helper agents into
   `digest.md`: folders touched (existing only), files written (missing ones

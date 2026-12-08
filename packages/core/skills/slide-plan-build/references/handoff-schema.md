@@ -25,7 +25,7 @@ An asset path in the plan, such as `assets/figures/accepted_masks.svg`, is the s
 The **header** is the brief: written by the brief form (or by the agent from the user's message), then extended by `slide-plan`. Everything before the first `## ` line is the header.
 
 ```markdown
-# <Deck title>
+# <Plan title>
 
 Topic: <one line>
 Audience: <who, and what background they have>
@@ -111,7 +111,7 @@ Columns: `item, kind, path, source, slides, note`
 A change to the content of a planned deck. `slide-patch` writes `plan/patches/patch-<n>.md` and, in the same run, updates `slide-plan.md`, `manifest.csv` and `assets/` to the state after the patch. `slide-plan-build` applies every patch the deck has not had yet, in order, and records it in `build.json`.
 
 ```markdown
-# Patch <n> — <Deck title>
+# Patch <n> — <Plan title>
 
 Icon set: lucide-static@<exact version>
 

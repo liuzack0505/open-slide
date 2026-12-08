@@ -14,7 +14,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { saveBrief } from '@/lib/agent/story';
+import { addPlanSources, fetchBrief, saveBrief } from '@/lib/agent/story';
 import {
   autoConnect,
   clearNewDeck,
@@ -35,13 +35,19 @@ import {
 import { format, plural, useLocale } from '@/lib/use-locale';
 import { cn } from '@/lib/utils';
 import type { StoryBrief } from '../../../agent/brief';
-import { applyCommentsPrompt, SLIDE_PLAN_PROMPT } from '../../../agent/prompt';
+import {
+  applyCommentsPrompt,
+  type PatchRequest,
+  SLIDE_PLAN_PROMPT,
+  slidePatchPrompt,
+} from '../../../agent/prompt';
 import type { AgentTurnContext, RespondPayload } from '../../../agent/types';
 import { BriefForm, type BriefFormProps } from './brief-form';
 import { Composer, ContextChip } from './composer';
 import { ConnectView } from './connect-view';
 import { HistoryView } from './history-view';
 import { ModelMenu } from './model-menu';
+import { PatchForm } from './patch-form';
 import { PermissionMenu } from './permission-menu';
 import { Transcript } from './transcript';
 
@@ -116,12 +122,11 @@ export function AgentPanel({
     async (text: string, { fresh = false, newDeckContext = true }: SendOptions = {}) => {
       const trimmed = text.trim();
       // A second agent would edit the same deck alongside the running one.
-      if (!trimmed || sendingRef.current || (running && !fresh)) return;
+      if (!trimmed || sendingRef.current || (running && !fresh)) return false;
       sendingRef.current = true;
       setSending(true);
       try {
         const id = await ensureSession(fresh || isNewDeck);
-        setDraft('');
         await sendMessage(
           id,
           trimmed,
@@ -129,6 +134,8 @@ export function AgentPanel({
             ? { ...contextRef.current, newDeck: true }
             : contextRef.current,
         );
+        // Cleared only once accepted: a refused message (a locked plan) stays to resend.
+        setDraft('');
         if (isNewDeck) clearNewDeck();
       } catch (err) {
         toast.error(t.agent.toastSendFailed, {
@@ -138,6 +145,7 @@ export function AgentPanel({
         sendingRef.current = false;
         setSending(false);
       }
+      return true;
     },
     [ensureSession, isNewDeck, running, t],
   );
@@ -148,13 +156,27 @@ export function AgentPanel({
     async (brief: StoryBrief) => {
       const deck = contextRef.current.slideId;
       if (!deck) throw new Error('Open or create a deck first.');
-      await saveBrief(deck, brief);
+      await saveBrief(deck, brief, activeId);
       setBriefOpen(false);
       // A story brief already says how to draft the deck, so the blank-deck
       // create-slide instructions stay out of it.
       await send(SLIDE_PLAN_PROMPT, { newDeckContext: false });
     },
-    [send],
+    [send, activeId],
+  );
+  const submitPatch = useCallback(
+    async (patch: PatchRequest) => {
+      const deck = contextRef.current.slideId;
+      if (!deck) throw new Error('Open the deck first.');
+      if (patch.sources.length) await addPlanSources(deck, patch.sources, activeId);
+      setBriefOpen(false);
+      if (await send(slidePatchPrompt(patch))) return;
+      const cause = running ? 'this chat is running a turn' : 'another message is still sending';
+      toast.error(`The patch was not sent: ${cause}. Send it again when it ends.`, {
+        description: patch.sources.length ? 'Its new sources are already in the plan.' : undefined,
+      });
+    },
+    [send, activeId, running],
   );
   const briefForm = useMemo<BriefFormProps>(
     () => ({
@@ -166,10 +188,27 @@ export function AgentPanel({
     [context.slideId, provider?.id, permissionMode, submitBrief],
   );
 
+  const [planned, setPlanned] = useState(false);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: a form left open on one deck must not carry over to the next
   useEffect(() => {
     setBriefOpen(false);
+    setPlanned(false);
   }, [slideId]);
+
+  // The brief's header is saved before the first turn, so a plan counts only
+  // once it has sections: a first turn that failed still offers the brief.
+  // Checked again when a turn ends, which may have written the plan.
+  useEffect(() => {
+    if (!slideId || running) return;
+    let live = true;
+    void fetchBrief(slideId)
+      .then((r) => live && setPlanned(r.sections.length > 0))
+      .catch(() => live && setPlanned(false));
+    return () => {
+      live = false;
+    };
+  }, [slideId, running]);
 
   useEffect(() => {
     if (isNewDeck && connected) textareaRef.current?.focus();
@@ -238,6 +277,11 @@ export function AgentPanel({
         >
           {format(plural(pendingComments, t.agent.pendingComments), { count: pendingComments })} ·{' '}
           {t.agent.applyComments}
+        </ContextChip>
+      )}
+      {planned && !running && !briefOpen && (session?.items.length ?? 0) > 0 && (
+        <ContextChip icon={<Telescope />} title={PATCH_HINT} onClick={() => setBriefOpen(true)}>
+          Patch the plan
         </ContextChip>
       )}
     </>
@@ -342,7 +386,17 @@ export function AgentPanel({
         <>
           {briefOpen ? (
             <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-              <BriefForm {...briefForm} onCancel={() => setBriefOpen(false)} />
+              {planned && slideId ? (
+                <PatchForm
+                  slideId={slideId}
+                  providerId={provider?.id ?? null}
+                  permissionMode={permissionMode}
+                  onSubmit={submitPatch}
+                  onCancel={() => setBriefOpen(false)}
+                />
+              ) : (
+                <BriefForm {...briefForm} onCancel={() => setBriefOpen(false)} />
+              )}
             </div>
           ) : session && session.items.length > 0 ? (
             <Transcript
@@ -362,6 +416,7 @@ export function AgentPanel({
               onTheme={() => send(CREATE_THEME_PROMPT, { fresh: true })}
               onEdit={() => textareaRef.current?.focus()}
               onBrief={() => setBriefOpen(true)}
+              planned={planned}
             />
           )}
           <Composer
@@ -420,8 +475,13 @@ function NewDeckState({ providerName, onBrief }: { providerName: string; onBrief
   );
 }
 
-function StoryAction({ onClick }: { onClick: () => void }) {
-  return (
+const PATCH_HINT =
+  'Add a section or change slides, with new sources if needed; only those pages change.';
+
+function StoryAction({ onClick, planned = false }: { onClick: () => void; planned?: boolean }) {
+  return planned ? (
+    <QuickAction icon={<Telescope />} label="Patch the plan" hint={PATCH_HINT} onClick={onClick} />
+  ) : (
     <QuickAction
       icon={<Telescope />}
       label="Story deck from my results"
@@ -439,7 +499,9 @@ function EmptyState({
   onTheme,
   onEdit,
   onBrief,
+  planned,
 }: {
+  planned: boolean;
   pendingComments: number;
   hasSlide: boolean;
   onCreate: () => void;
@@ -466,7 +528,7 @@ function EmptyState({
             onClick={onApply}
           />
         )}
-        {hasSlide && <StoryAction onClick={onBrief} />}
+        {hasSlide && <StoryAction onClick={onBrief} planned={planned} />}
         {hasSlide && (
           <QuickAction
             icon={<Pencil />}

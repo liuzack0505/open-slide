@@ -9,7 +9,8 @@ import {
   normalizeBrief,
   withReadyBy,
 } from '../../agent/brief.ts';
-import { planFile, readPlanBrief, writePlanBrief } from '../../agent/plan-file.ts';
+import { addPlanSources, planFile, readPlan, writePlanBrief } from '../../agent/plan-file.ts';
+import { PLAN_LOCKED } from '../../agent/plan-lock.ts';
 import { listClaudeSessions } from '../../agent/sessions.ts';
 import {
   closeSharedSsh,
@@ -30,8 +31,12 @@ import { type ApiContext, BodyTooLargeError, json, readBody } from './context.ts
 //                                          fresh drops the shared connection first
 // GET  /__story/ls?host=&path=            → { path, entries, children, error? }
 // GET  /__story/sessions?host=            → { sessions: ClaudeSession[], error? }
-// GET  /__story/brief?slideId=            → { brief, exists }
-// POST /__story/brief { slideId, brief }  → { ok, file }
+// GET  /__story/brief?slideId=            → { brief, sections, exists }
+// POST /__story/sources { slideId, sources, sessionId? } → { ok }   appends to the plan's Sources
+// POST /__story/brief { slideId, brief, sessionId? }  → { ok, file }
+// Both POSTs answer 409 while a chat other than sessionId runs a turn on the deck.
+
+const askingSession = (value: unknown) => (typeof value === 'string' ? value : null);
 
 async function checkHost(host: string, fresh: boolean): Promise<HostCheck> {
   if (isLocalHost(host)) return { ready: true };
@@ -103,18 +108,29 @@ export function registerStoryRoutes(server: ViteDevServer, ctx: ApiContext): voi
         if (method === 'GET') {
           const slideId = url.searchParams.get('slideId') ?? '';
           if (!SLIDE_ID_RE.test(slideId)) return json(res, 400, { error: 'invalid slide id' });
-          const brief = await readPlanBrief(path.join(ctx.slidesRoot, slideId));
-          return json(res, 200, { brief: brief ?? emptyBrief(), exists: brief !== null });
+          const plan = await readPlan(path.join(ctx.slidesRoot, slideId));
+          return json(res, 200, {
+            brief: plan?.brief ?? emptyBrief(),
+            sections: plan?.sections ?? [],
+            exists: plan !== null,
+          });
         }
         if (method === 'POST') {
           const guard = validateMutationRequest(req, { requireJsonBody: true });
           if (!guard.ok) return json(res, guard.status, { error: guard.error });
-          const body = (await readBody(req, 256 * 1024)) as { slideId?: unknown; brief?: unknown };
+          const body = (await readBody(req, 256 * 1024)) as {
+            slideId?: unknown;
+            brief?: unknown;
+            sessionId?: unknown;
+          };
           const slideId = typeof body.slideId === 'string' ? body.slideId : '';
           if (!SLIDE_ID_RE.test(slideId)) return json(res, 400, { error: 'invalid slide id' });
           const deckDir = path.join(ctx.slidesRoot, slideId);
           if (!(await fs.stat(deckDir).catch(() => null))) {
             return json(res, 404, { error: 'slide not found' });
+          }
+          if (ctx.planLock.heldByOther(slideId, askingSession(body.sessionId))) {
+            return json(res, 409, { error: PLAN_LOCKED });
           }
           const brief = withReadyBy(mergeBrief(emptyBrief(), normalizeBrief(body.brief)));
           const file = planFile(deckDir);
@@ -122,6 +138,28 @@ export function registerStoryRoutes(server: ViteDevServer, ctx: ApiContext): voi
           await writePlanBrief(deckDir, brief);
           return json(res, 200, { ok: true, file: path.relative(ctx.userCwd, file) });
         }
+      }
+
+      if (url.pathname === '/sources' && method === 'POST') {
+        const guard = validateMutationRequest(req, { requireJsonBody: true });
+        if (!guard.ok) return json(res, guard.status, { error: guard.error });
+        const body = (await readBody(req, 64 * 1024)) as {
+          slideId?: unknown;
+          sources?: unknown;
+          sessionId?: unknown;
+        };
+        const slideId = typeof body.slideId === 'string' ? body.slideId : '';
+        if (!SLIDE_ID_RE.test(slideId)) return json(res, 400, { error: 'invalid slide id' });
+        if (ctx.planLock.heldByOther(slideId, askingSession(body.sessionId))) {
+          return json(res, 409, { error: PLAN_LOCKED });
+        }
+        const sources = normalizeBrief({ sources: body.sources }).sources ?? [];
+        const deckDir = path.join(ctx.slidesRoot, slideId);
+        recordWrite(planFile(deckDir));
+        if (!(await addPlanSources(deckDir, sources))) {
+          return json(res, 404, { error: 'this deck has no plan' });
+        }
+        return json(res, 200, { ok: true });
       }
 
       next();

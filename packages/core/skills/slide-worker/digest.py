@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 import glob
 import json
+import mmap
 import os
 import re
 import sys
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 TEXT_LIMIT = 1500
 OUTPUT_LINES = 15
@@ -40,11 +41,42 @@ def tail_lines(path):
         return fh.read().splitlines()
 
 
+def last_record(path, marker, key):
+    # A rename can sit anywhere in a transcript of hundreds of MB; searching the
+    # mapped file from its end finds the latest one without reading every line.
+    # Text quoted inside a message is escaped (\"custom-title\"), so it never matches.
+    with open(path, "rb") as fh:
+        try:
+            data = mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ)
+        except ValueError:
+            return None
+        with data:
+            end = len(data)
+            while True:
+                at = data.rfind(marker, 0, end)
+                if at < 0:
+                    return None
+                start = data.rfind(b"\n", 0, at) + 1
+                stop = data.find(b"\n", at)
+                for record in parse_lines([data[start : stop if stop >= 0 else len(data)]]):
+                    if record.get(key):
+                        return record[key]
+                end = start
+
+
 def session_title(path):
-    titled = [line for line in tail_lines(path) if b'"custom-title"' in line or b'"ai-title"' in line]
-    for record in parse_lines(reversed(titled)):
-        return record.get("customTitle") or record.get("aiTitle")
-    return None
+    # The order `claude --resume` uses: Claude Code keeps the user's own name in
+    # a file beside the session, and its auto title never replaces that name.
+    try:
+        with open(os.path.join(path[:-6], "custom-title.json"), encoding="utf-8") as fh:
+            named = json.load(fh)
+        if isinstance(named, dict) and named.get("customTitle"):
+            return named["customTitle"]
+    except (OSError, ValueError):
+        pass
+    return last_record(path, b'"custom-title"', "customTitle") or last_record(
+        path, b'"ai-title"', "aiTitle"
+    )
 
 
 def parse_lines(lines):
@@ -103,13 +135,23 @@ def last_output_lines(text):
     return out[-OUTPUT_CHARS:]
 
 
+ISO_RE = re.compile(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,6})\d*)?(Z|([+-])(\d\d):?(\d\d))?$")
+
+
 def stamp(value):
-    if not value:
+    # Parsed by hand: datetime.fromisoformat arrived in Python 3.7, and the
+    # worker promises any 3.x.
+    m = ISO_RE.match(value or "")
+    if not m:
         return None
-    try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
+    when = datetime.strptime(m.group(1), "%Y-%m-%dT%H:%M:%S")
+    when = when.replace(microsecond=int((m.group(2) or "0").ljust(6, "0")))
+    if not m.group(3):
+        return when
+    offset = 0
+    if m.group(4):
+        offset = (int(m.group(5)) * 60 + int(m.group(6))) * (1 if m.group(4) == "+" else -1)
+    return when.replace(tzinfo=timezone(timedelta(minutes=offset)))
 
 
 def hhmm(value):
@@ -299,18 +341,11 @@ def list_sessions():
     for st, path in newest[:MAX_SESSIONS]:
         with open(path, "rb") as fh:
             head = fh.read(HEAD_BYTES).splitlines()
-        cwd = first = None
-        for record in parse_lines(head):
-            if record.get("type") == "user":
-                cwd = cwd or record.get("cwd")
-                first = user_prompt(record)
-                if first:
-                    break
+        cwd = next((r["cwd"] for r in parse_lines(head) if r.get("type") == "user" and r.get("cwd")), None)
         rows.append({
             "id": session_id(path),
             "title": session_title(path),
             "cwd": cwd,
-            "firstPrompt": first[:200] if first else None,
             "size": st.st_size,
             "modified": datetime.fromtimestamp(st.st_mtime, timezone.utc).isoformat(),
         })

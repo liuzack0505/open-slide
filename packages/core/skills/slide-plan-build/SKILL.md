@@ -49,7 +49,7 @@ Done when every planned slide has a core idea, a layout type and a focus, and th
 
 ## 3. Build
 
-Write `slides/<id>/index.tsx` following `slide-authoring` (page by page, keeping the file compiling after each write, as the panel's instructions say). Keep the existing `meta.createdAt`; set `meta.title` to the plan's deck title.
+Write `slides/<id>/index.tsx` following `slide-authoring` (page by page, keeping the file compiling after each write, as the panel's instructions say). Keep `meta` as it is: the user names the deck.
 
 For each planned slide:
 

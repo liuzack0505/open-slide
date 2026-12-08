@@ -29,7 +29,7 @@ Fill what the user left open: no draft structure → draft one from what the sou
 
 **Previous decks** (other decks under `slides/`, or `.pptx`/`.pdf` files): read their text, notes and images. They supply the **vocabulary** of the new deck (names, notation, metric labels) and a record of what this audience already knows. Their look plays no part.
 
-Pick the deck title. Done when every header field is known.
+Pick a short title for the plan, its `# ` heading. It is not the deck's name: never set `meta.title`, the user names the deck in open-slide. Done when every header field is known.
 
 ## 2. Survey every source
 
