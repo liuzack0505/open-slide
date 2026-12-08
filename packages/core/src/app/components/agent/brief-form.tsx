@@ -1,4 +1,4 @@
-import { ChevronUp, FolderOpen, Plus, Trash2 } from 'lucide-react';
+import { ChevronUp, FolderOpen, Plus, RotateCw, Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { checkHost, fetchBrief, fetchSshHosts, type HostStatus } from '@/lib/agent/story';
@@ -78,19 +78,21 @@ export function BriefForm({
   const sources = brief.sources;
   const remote = useMemo(() => remoteHosts({ sources }), [sources]);
 
+  const runCheck = (host: string, fresh: boolean) => {
+    setHostStatus((prev) => ({ ...prev, [host]: { state: 'checking' } }));
+    void checkHost(host, fresh)
+      .then((r) => setHostStatus((prev) => ({ ...prev, [host]: r })))
+      .catch((err: Error) =>
+        setHostStatus((prev) => ({
+          ...prev,
+          [host]: { state: 'unreachable', error: err.message, hint: `Can't check: ${err.message}` },
+        })),
+      );
+  };
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runCheck only sets state
   useEffect(() => {
-    for (const host of remote) {
-      if (hostStatus[host]) continue;
-      setHostStatus((prev) => ({ ...prev, [host]: { state: 'checking' } }));
-      void checkHost(host)
-        .then((r) => setHostStatus((prev) => ({ ...prev, [host]: r })))
-        .catch((err: Error) =>
-          setHostStatus((prev) => ({
-            ...prev,
-            [host]: { state: 'needs-login', error: err.message },
-          })),
-        );
-    }
+    for (const host of remote) if (!hostStatus[host]) runCheck(host, false);
   }, [remote, hostStatus]);
 
   const set = <K extends keyof StoryBrief>(key: K, value: StoryBrief[K]) =>
@@ -216,6 +218,7 @@ export function BriefForm({
                 source={source}
                 hosts={hosts}
                 status={isLocalHost(source.host) ? LOCAL_STATUS : hostStatus[source.host]}
+                onRetry={() => runCheck(source.host, true)}
                 onChange={(patch) => setSource(index, patch)}
                 onRemove={
                   brief.sources.length > 1
@@ -312,17 +315,20 @@ function SourceRow({
   source,
   hosts,
   status,
+  onRetry,
   onChange,
   onRemove,
 }: {
   source: BriefSource;
   hosts: string[];
   status: HostStatus | undefined;
+  onRetry: () => void;
   onChange: (patch: Partial<BriefSource>) => void;
   onRemove?: () => void;
 }) {
   const [browsing, setBrowsing] = useState(false);
   const [wantsSession, setWantsSession] = useState(false);
+  const blocked = status?.state !== 'ready';
   const kind = source.session || wantsSession ? 'session' : 'folder';
   const setKind = (next: 'folder' | 'session') => {
     setWantsSession(next === 'session');
@@ -339,6 +345,7 @@ function SourceRow({
           value={source.host}
           onChange={(e) => {
             setWantsSession(kind === 'session');
+            setBrowsing(false);
             onChange({ host: e.target.value, session: '', path: '', files: [] });
           }}
         >
@@ -350,6 +357,17 @@ function SourceRow({
           ))}
         </select>
         <HostBadge status={status} />
+        {status && BADGE[status.state].retry && (
+          <button
+            type="button"
+            aria-label="Check the connection again"
+            title="Check the connection again"
+            onClick={onRetry}
+            className="text-muted-foreground hover:text-foreground [&_svg]:size-3"
+          >
+            <RotateCw />
+          </button>
+        )}
         {onRemove && (
           <button
             type="button"
@@ -382,7 +400,7 @@ function SourceRow({
         <SessionField
           host={source.host}
           value={source.session}
-          disabled={status?.state === 'needs-login'}
+          disabled={blocked}
           onPick={(session) => onChange({ session })}
         />
       )}
@@ -397,7 +415,7 @@ function SourceRow({
           <Button
             size="xs"
             variant="ghost"
-            disabled={status?.state === 'needs-login'}
+            disabled={blocked}
             onClick={() => setBrowsing((b) => !b)}
             title="Browse folders"
           >
@@ -405,7 +423,7 @@ function SourceRow({
           </Button>
         </div>
       )}
-      {kind === 'folder' && browsing && (
+      {kind === 'folder' && browsing && !blocked && (
         <FolderBrowser
           host={source.host}
           start={source.path || '~'}
@@ -427,19 +445,23 @@ function SourceRow({
         onChange={(e) => onChange({ fetch: e.target.value })}
         placeholder="What to take from it (optional)"
       />
-      {status?.state === 'needs-login' && (
+      {status?.hint && (
         <p className="text-[10.5px] leading-snug text-amber-600 dark:text-amber-400">
-          Needs login without a password: run ssh-copy-id {source.host} in a terminal.
+          {status.hint}
         </p>
       )}
     </div>
   );
 }
 
-const BADGE: Record<HostStatus['state'], { label: string; className: string }> = {
-  checking: { label: 'checking…', className: 'text-muted-foreground' },
-  ready: { label: 'ready', className: 'text-emerald-600 dark:text-emerald-400' },
-  'needs-login': { label: 'needs login', className: 'text-amber-600 dark:text-amber-400' },
+const WARN = 'text-amber-600 dark:text-amber-400';
+
+const BADGE: Record<HostStatus['state'], { label: string; className: string; retry: boolean }> = {
+  checking: { label: 'checking…', className: 'text-muted-foreground', retry: false },
+  ready: { label: 'ready', className: 'text-emerald-600 dark:text-emerald-400', retry: false },
+  'needs-login': { label: 'needs login', className: WARN, retry: true },
+  unreachable: { label: 'unreachable', className: WARN, retry: true },
+  unsupported: { label: 'unsupported', className: WARN, retry: false },
 };
 
 function HostBadge({ status }: { status: HostStatus | undefined }) {

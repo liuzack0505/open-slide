@@ -174,6 +174,9 @@ export type ClaudeSession = {
   size: number;
 };
 
+export type HostFailure = 'login' | 'host-key' | 'unreachable' | 'unsupported';
+export type HostCheck = { ready: boolean; reason?: HostFailure; error?: string };
+
 export type FolderEntry = { name: string; dir: boolean };
 export type FolderListing = {
   path: string;

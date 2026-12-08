@@ -1,18 +1,41 @@
 import type { StoryBrief } from '../../../agent/brief';
-import type { ClaudeSession, FolderListing } from '../../../agent/types';
+import type { ClaudeSession, FolderListing, HostCheck, HostFailure } from '../../../agent/types';
 import { post, request } from './request';
 
-export type HostStatus = { state: 'checking' | 'ready' | 'needs-login'; error?: string };
+export type HostStatus = {
+  state: 'checking' | 'ready' | 'needs-login' | 'unreachable' | 'unsupported';
+  error?: string;
+  hint?: string;
+};
+
+const FAILURES: Record<
+  HostFailure,
+  { state: HostStatus['state']; hint: (host: string, error: string) => string }
+> = {
+  login: {
+    state: 'needs-login',
+    hint: (host) => `Needs login without a password: run ssh-copy-id ${host} in a terminal.`,
+  },
+  'host-key': {
+    state: 'needs-login',
+    hint: (host) => `Unknown server key: connect once with ssh ${host} in a terminal to accept it.`,
+  },
+  unreachable: { state: 'unreachable', hint: (_, error) => `Can't connect: ${error}` },
+  unsupported: { state: 'unsupported', hint: (_, error) => error },
+};
 
 export async function fetchSshHosts(): Promise<string[]> {
   return (await request<{ hosts: string[] }>('/__story/hosts')).hosts;
 }
 
-export async function checkHost(host: string): Promise<HostStatus> {
-  const r = await request<{ ready: boolean; error?: string }>(
-    `/__story/check?host=${encodeURIComponent(host)}`,
+export async function checkHost(host: string, fresh: boolean): Promise<HostStatus> {
+  const r = await request<HostCheck>(
+    `/__story/check?host=${encodeURIComponent(host)}${fresh ? '&fresh=1' : ''}`,
   );
-  return { state: r.ready ? 'ready' : 'needs-login', error: r.error };
+  if (r.ready) return { state: 'ready' };
+  const error = r.error ?? 'ssh failed';
+  const failure = FAILURES[r.reason ?? 'unreachable'];
+  return { state: failure.state, error, hint: failure.hint(host, error) };
 }
 
 export function fetchBrief(slideId: string): Promise<{ brief: StoryBrief; exists: boolean }> {

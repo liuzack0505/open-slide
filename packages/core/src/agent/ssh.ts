@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fg from 'fast-glob';
 import { SHARED_CONTROL_PATH } from './remote-trust.ts';
-import type { FolderEntry, FolderListing } from './types.ts';
+import type { FolderEntry, FolderListing, HostFailure } from './types.ts';
 
 const CONNECT_TIMEOUT_S = 15;
 // Above the connect timeout, so a slow first login fails with ssh's own message.
@@ -89,6 +89,33 @@ const SSH_SHARED_OPTIONS = [
   '-o',
   'ControlPersist=10m',
 ];
+
+// BatchMode makes a refused key and an unknown host key fail at once, and only
+// the user can fix those; any other failure may pass on the next try. sshd's
+// refusal reads "Permission denied (publickey…)"; a local socket error has no "(".
+export function sshFailure(message: string): HostFailure {
+  if (/Host key verification failed/i.test(message)) return 'host-key';
+  if (/Permission denied \(/i.test(message)) return 'login';
+  return 'unreachable';
+}
+
+function sshControl(host: string, op: 'exit' | 'check'): Promise<boolean> {
+  return new Promise((resolve) => {
+    execFile('ssh', [...SSH_SHARED_OPTIONS, '-O', op, '--', host], { timeout: 5000 }, (err) =>
+      resolve(!err),
+    );
+  });
+}
+
+// A master connection left half-dead keeps failing every call that reuses it.
+// `-O exit` answers before the master is gone, and a call made in between
+// would reuse the dying socket, so wait until `-O check` finds nothing.
+export async function closeSharedSsh(host: string): Promise<void> {
+  if (!(await sshControl(host, 'exit'))) return;
+  for (let i = 0; i < 20 && (await sshControl(host, 'check')); i++) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
 
 export function runSsh(
   host: string,

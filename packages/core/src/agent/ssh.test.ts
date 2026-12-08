@@ -2,7 +2,14 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { listSshHosts, parseListing, parseSshHosts, remotePath, shellQuote } from './ssh.ts';
+import {
+  listSshHosts,
+  parseListing,
+  parseSshHosts,
+  remotePath,
+  shellQuote,
+  sshFailure,
+} from './ssh.ts';
 
 describe('ssh config', () => {
   it('lists concrete aliases and skips patterns', () => {
@@ -54,5 +61,24 @@ describe('remote listing', () => {
         empty: [],
       },
     });
+  });
+});
+
+describe('ssh failure', () => {
+  it('tells a login the user must fix from a connection that may pass on retry', () => {
+    expect(sshFailure('user@gpu: Permission denied (publickey,password).')).toBe('login');
+    expect(sshFailure('Control socket connect(/Users/me/.ssh/osd-ab12): Permission denied')).toBe(
+      'unreachable',
+    );
+    expect(sshFailure('Host key verification failed.')).toBe('host-key');
+    expect(sshFailure('ssh: connect to host 10.0.0.2 port 22: Operation timed out')).toBe(
+      'unreachable',
+    );
+    expect(sshFailure('mux_client_request_session: read from master failed: Broken pipe')).toBe(
+      'unreachable',
+    );
+    expect(sshFailure('ssh: Could not resolve hostname gpu: nodename nor servname provided')).toBe(
+      'unreachable',
+    );
   });
 });

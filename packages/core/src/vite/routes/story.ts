@@ -11,29 +11,44 @@ import {
 } from '../../agent/brief.ts';
 import { planFile, readPlanBrief, writePlanBrief } from '../../agent/plan-file.ts';
 import { listClaudeSessions } from '../../agent/sessions.ts';
-import { listLocal, listRemote, listSshHosts, runSsh } from '../../agent/ssh.ts';
+import {
+  closeSharedSsh,
+  listLocal,
+  listRemote,
+  listSshHosts,
+  runSsh,
+  sshFailure,
+} from '../../agent/ssh.ts';
+import type { HostCheck } from '../../agent/types.ts';
 import { SLIDE_ID_RE } from '../../editing/slide-ops.ts';
 import { isLoopbackRequest, validateMutationRequest } from '../../http/request-guard.ts';
 import { recordWrite } from '../recent-writes.ts';
 import { type ApiContext, BodyTooLargeError, json, readBody } from './context.ts';
 
 // GET  /__story/hosts                     → { hosts: string[] }   aliases from ~/.ssh/config
-// GET  /__story/check?host=               → { ready, error? }     ssh BatchMode login test
+// GET  /__story/check?host=&fresh=1       → { ready, reason?, error? }  ssh BatchMode login test;
+//                                          fresh drops the shared connection first
 // GET  /__story/ls?host=&path=            → { path, entries, children, error? }
 // GET  /__story/sessions?host=            → { sessions: ClaudeSession[], error? }
 // GET  /__story/brief?slideId=            → { brief, exists }
 // POST /__story/brief { slideId, brief }  → { ok, file }
 
-async function checkHost(host: string): Promise<{ ready: boolean; error?: string }> {
+async function checkHost(host: string, fresh: boolean): Promise<HostCheck> {
   if (isLocalHost(host)) return { ready: true };
+  if (fresh) await closeSharedSsh(host);
   // `echo` exists in every remote shell, so this tests the login alone;
   // a Windows server logs in but cannot run the worker's POSIX commands.
   try {
     const { stdout } = await runSsh(host, 'echo osd-ok $0');
     if (!stdout.includes('$0')) return { ready: true };
-    return { ready: false, error: 'logged in, but the server shell is not POSIX (Windows?)' };
+    return {
+      ready: false,
+      reason: 'unsupported',
+      error: 'logged in, but the server shell is not POSIX (Windows?)',
+    };
   } catch (err) {
-    return { ready: false, error: (err as Error).message };
+    const error = (err as Error).message;
+    return { ready: false, reason: sshFailure(error), error };
   }
 }
 
@@ -59,7 +74,9 @@ export function registerStoryRoutes(server: ViteDevServer, ctx: ApiContext): voi
         if (!isLocalHost(host) && !(await listSshHosts()).includes(host)) {
           return json(res, 400, { error: `unknown SSH host: ${host}` });
         }
-        if (url.pathname === '/check') return json(res, 200, await checkHost(host));
+        if (url.pathname === '/check') {
+          return json(res, 200, await checkHost(host, url.searchParams.get('fresh') === '1'));
+        }
         if (url.pathname === '/sessions') {
           try {
             return json(res, 200, { sessions: await listClaudeSessions(host) });
