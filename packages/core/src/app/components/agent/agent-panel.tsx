@@ -10,7 +10,15 @@ import {
   Telescope,
   X,
 } from 'lucide-react';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -78,7 +86,7 @@ export function AgentPanel({
   const [manage, setManage] = useState(false);
   const [view, setView] = useState<'chat' | 'history'>('chat');
   const [briefOpen, setBriefOpen] = useState(false);
-  const [, setChatChosen] = useState(0);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
   const navigate = useNavigate();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const running = session?.status === 'running';
@@ -210,20 +218,25 @@ export function AgentPanel({
     let live = true;
     void fetchBrief(slideId)
       .then((r) => live && setPlanned(r.sections.length > 0))
-      .catch(() => live && setPlanned(false));
+      .catch(() => {});
     return () => {
       live = false;
     };
   }, [slideId, running]);
 
-  // A deck with no plan opens on the brief form. The chat shows in its place
-  // while a turn runs, and for good once the user chose it.
+  // The form must never cover a conversation in use: a turn on this deck, in
+  // any chat, a message just sent, or a chat opened from history.
+  const deckBusy = sessions.some((s) => s.slideId === slideId && s.status === 'running');
+  const chatInUse = deckBusy || sending;
+  useEffect(() => {
+    if (chatInUse && slideId) choseChat.add(slideId);
+  }, [chatInUse, slideId]);
   const formOpen =
-    briefOpen || (planned === false && !running && slideId !== null && !choseChat.has(slideId));
+    briefOpen || (planned === false && !chatInUse && slideId !== null && !choseChat.has(slideId));
   const showChat = () => {
     if (slideId) choseChat.add(slideId);
     setBriefOpen(false);
-    setChatChosen((n) => n + 1);
+    redraw();
   };
 
   useEffect(() => {
@@ -324,7 +337,7 @@ export function AgentPanel({
               <ChevronLeft className="size-3.5" />
               {t.agent.sessions}
             </Button>
-          ) : formOpen && !loading ? (
+          ) : formOpen && !loading && !showConnect ? (
             <Button size="xs" variant="ghost" onClick={showChat}>
               <ChevronLeft className="size-3.5" />
               Chat
@@ -390,6 +403,8 @@ export function AgentPanel({
           slideId={context.slideId ?? null}
           onSelect={(s) => {
             setView('chat');
+            choseChat.add(s.slideId ?? context.slideId ?? '');
+            setBriefOpen(false);
             const deck = s.slideId && s.slideId !== context.slideId ? s.slideId : null;
             if (deck && openSessionInHost(deck, s.id)) return;
             setActiveSession(s.id);

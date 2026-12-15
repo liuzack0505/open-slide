@@ -15,7 +15,7 @@ const DIGEST_PY = path.join(
 );
 
 // The script goes in on stdin rather than from a file on the host: the form
-// lists sessions before slide-plan has sent the script there.
+// lists Claude sessions before slide-plan has sent the script there.
 const LIST_COMMAND = 'python3 -I - --list';
 
 function runLocalPython(script: string, env?: NodeJS.ProcessEnv): Promise<string> {

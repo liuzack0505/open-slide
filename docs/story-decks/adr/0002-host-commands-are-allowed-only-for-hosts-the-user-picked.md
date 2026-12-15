@@ -6,7 +6,7 @@ The first version read the trusted hosts from the plan alone. The agent edits th
 
 ## Considered options
 
-- **A fixed allow rule for every `ssh` command.** One line, but it lets the agent run any command on any machine without asking. Rejected outright.
+- **A fixed allow rule for every `ssh` command.** One line, but it lets the agent run any command on any host without asking. Rejected outright.
 - **No automatic allowing.** Always safe, but dozens of prompts per deck.
 - **The picks inside the project.** Simpler to find and to share, but the agent edits project files without asking, which is the hole this closes.
 
@@ -16,4 +16,6 @@ The first version read the trusted hosts from the plan alone. The agent edits th
 - The picks follow a deck when open-slide renames it. They are per machine and per project folder: moving the project, or cloning it elsewhere, starts with none.
 - A fetch is allowed only into an assets folder that is a real folder, not a link.
 - The planning requests refuse a host that the SSH config does not know, and refuse a request that another site made the browser send, for reads as well as writes.
+- The picks of a deck are dropped when the deck is deleted, and when a deck is made or copied under its id, so a new deck never starts with another deck's hosts.
+- This is not a wall against the agent. A request to the dev server from a command line, such as `curl`, is taken like one from the forms, so an agent that may run that command without a prompt can record a pick itself. The user is asked about it in Supervised and Auto-accept edits; in Auto the provider's own judgement decides, and in Full access nothing asks. The rule stops the quiet path, an edit to the plan, not a determined one.
 - Only the Claude provider is covered. Codex users allow by hand or use Full access.

@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import type { ViteDevServer } from 'vite';
+import { dropPickedHosts } from '../../agent/picked-hosts.ts';
 import { addPageInSource, duplicatePageInSource } from '../../editing/page-ops.ts';
 import {
   createBlankSlideDir,
@@ -70,6 +71,8 @@ export function registerSlideRoutes(server: ViteDevServer, ctx: ApiContext): voi
     const url = new URL(req.url ?? '/', 'http://local');
     const method = req.method ?? 'GET';
 
+    const forgetPicks = (id: string) =>
+      dropPickedHosts({ projectRoot: ctx.userCwd, slideId: id }).catch(() => {});
     try {
       if (url.pathname === '/' && method === 'POST') {
         const requestCheck = validateMutationRequest(req);
@@ -78,6 +81,7 @@ export function registerSlideRoutes(server: ViteDevServer, ctx: ApiContext): voi
         }
         const created = await createBlankSlideDir(ctx.slidesRoot);
         if (!created.ok) return json(res, created.status, { error: created.error });
+        await forgetPicks(created.slideId);
         recordWrite(created.file);
         invalidateSlidesModule(server);
         return json(res, 200, { ok: true, slideId: created.slideId });
@@ -211,6 +215,7 @@ export function registerSlideRoutes(server: ViteDevServer, ctx: ApiContext): voi
 
         const duplicated = await duplicateSlideDir(ctx.slidesRoot, slideId, body.newId);
         if (!duplicated.ok) return json(res, duplicated.status, { error: duplicated.error });
+        await forgetPicks(duplicated.slideId);
 
         const manifest = await readManifest(ctx.manifestPath);
         const folderId = manifest.assignments[slideId];
@@ -264,6 +269,7 @@ export function registerSlideRoutes(server: ViteDevServer, ctx: ApiContext): voi
         }
         const removed = await rmSlideDir(ctx.slidesRoot, slideId);
         if (!removed) return json(res, 404, { error: 'slide not found' });
+        await forgetPicks(slideId);
 
         const manifest = await readManifest(ctx.manifestPath);
         delete manifest.assignments[slideId];

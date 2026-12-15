@@ -16,7 +16,7 @@ import {
 } from '../../../agent/brief';
 import type { AgentPermissionMode, AgentProviderId } from '../../../agent/types';
 import { inputClass } from './brief-input';
-import { Field, SourceList } from './source-list';
+import { Field, notReadyMessage, SourceList } from './source-list';
 
 export type BriefFormProps = {
   slideId: string | null;
@@ -75,9 +75,7 @@ export function BriefForm({
       return;
     }
     if (notReady.length) {
-      setError(
-        `${notReady.join(', ')} ${notReady.length > 1 ? 'are' : 'is'} not ready. Do what its source row says and check again, or remove the source.`,
-      );
+      setError(notReadyMessage(notReady));
       return;
     }
     setBusy(true);

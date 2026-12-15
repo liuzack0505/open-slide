@@ -2,7 +2,7 @@
 
 Planning must survey sources and produce assets on a host. The first design ran a second agent there, the worker: Claude Code on the host, started headless with a job file, with its permissions granted in advance. We dropped it. The agent on the user's machine now does everything itself: read commands, scripts it writes and sends, long scripts started detached and checked on until they end, and one zip fetched back.
 
-The worker asked each host for Claude Code installed and signed in, on the PATH of an SSH command, with allow rules in its settings and a route to Anthropic's API. Many lab machines cannot meet that, and a stranger who must do it before a first deck will give up. It was also the unproven half: the one real deck made with this feature, a first plan and nine patches, used direct commands only, on a host where Claude Code was not installed. And it moved the real work to a place open-slide cannot see.
+The worker asked each host for Claude Code installed and signed in, on the PATH of an SSH command, with allow rules in its settings and a route to Anthropic's API. Many lab hosts cannot meet that, and a stranger who must do it before a first deck will give up. It was also the unproven half: the one real deck made with this feature, a first plan and nine patches, used direct commands only, on a host where Claude Code was not installed. And it moved the real work to a place open-slide cannot see.
 
 ## Considered options
 

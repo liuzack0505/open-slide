@@ -12,7 +12,7 @@ import {
   remoteHosts,
   withReadyBy,
 } from '../../agent/brief.ts';
-import { pickedHostsFile, recordPickedHosts } from '../../agent/picked-hosts.ts';
+import { addPickedHosts, replacePickedHosts } from '../../agent/picked-hosts.ts';
 import { addPlanSources, planFile, readPlan, writePlanBrief } from '../../agent/plan-file.ts';
 import { PLAN_LOCKED } from '../../agent/plan-lock.ts';
 import { listClaudeSessions } from '../../agent/sessions.ts';
@@ -70,10 +70,14 @@ export function registerStoryRoutes(server: ViteDevServer, ctx: ApiContext): voi
     if (!ctx.agentEnabled || !isLoopbackRequest(req)) {
       return json(res, 404, { error: 'story routes disabled' });
     }
-    // A page on another site can make the browser send a request here, so a
-    // read is checked like a write.
+    // Another page can make the browser send a request here, so a read is
+    // checked like a write. A page on another local port counts as the same
+    // site and sends no Origin on a plain read; only its fetch-site gives it away.
     const origin = validateMutationRequest(req);
     if (!origin.ok) return json(res, origin.status, { error: origin.error });
+    if (req.headers['sec-fetch-site'] === 'same-site') {
+      return json(res, 403, { error: 'cross-origin request blocked' });
+    }
     res.setHeader('cache-control', 'no-store');
     try {
       if (method === 'GET' && url.pathname === '/hosts') {
@@ -147,13 +151,7 @@ export function registerStoryRoutes(server: ViteDevServer, ctx: ApiContext): voi
           const file = planFile(deckDir);
           recordWrite(file);
           await writePlanBrief(deckDir, brief);
-          await recordPickedHosts({
-            file: pickedHostsFile(),
-            projectRoot: ctx.userCwd,
-            slideId,
-            hosts: remoteHosts(brief),
-            keep: false,
-          });
+          await replacePickedHosts({ projectRoot: ctx.userCwd, slideId }, remoteHosts(brief));
           return json(res, 200, { ok: true, file: path.relative(ctx.userCwd, file) });
         }
       }
@@ -179,13 +177,10 @@ export function registerStoryRoutes(server: ViteDevServer, ctx: ApiContext): voi
         if (!(await addPlanSources(deckDir, sources))) {
           return json(res, 404, { error: 'this deck has no plan' });
         }
-        await recordPickedHosts({
-          file: pickedHostsFile(),
-          projectRoot: ctx.userCwd,
-          slideId,
-          hosts: remoteHosts({ sources: sources.filter(isFilledSource) }),
-          keep: true,
-        });
+        await addPickedHosts(
+          { projectRoot: ctx.userCwd, slideId },
+          remoteHosts({ sources: sources.filter(isFilledSource) }),
+        );
         return json(res, 200, { ok: true });
       }
 

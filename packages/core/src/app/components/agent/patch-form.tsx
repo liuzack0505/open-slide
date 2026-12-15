@@ -6,7 +6,7 @@ import { type BriefSource, isFilledSource, remoteHosts } from '../../../agent/br
 import type { PatchRequest } from '../../../agent/prompt';
 import type { AgentPermissionMode, AgentProviderId } from '../../../agent/types';
 import { inputClass } from './brief-input';
-import { Field, SourceList } from './source-list';
+import { Field, notReadyMessage, SourceList } from './source-list';
 
 const sourceLabel = (s: BriefSource) => `${s.host}:${s.session ? `session=${s.session}` : s.path}`;
 
@@ -53,9 +53,7 @@ export function PatchForm({
       return;
     }
     if (notReady.length) {
-      setError(
-        `${notReady.join(', ')} ${notReady.length > 1 ? 'are' : 'is'} not ready. Do what its source row says and check again, or remove the source.`,
-      );
+      setError(notReadyMessage(notReady));
       return;
     }
     setBusy(true);

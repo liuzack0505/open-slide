@@ -46,7 +46,7 @@ Slides: <count>
 Patched: patch <n>
 ```
 
-`Plan id` is written once, when the brief is first saved, and never changes after that: not when the topic changes, and not when the deck is renamed. It holds only `a-z`, `0-9` and `-`, and names the plan's folders and files on every host (see `slide-plan/SOURCES.md`). `Icon set`, `Slides` and `Patched` are added by the skills; the dialog keeps them when it rewrites the header. A `local` source is on this Mac; any other host is an alias from `~/.ssh/config`. A `session=` source is a Claude Code session the user ran the experiments in (see `slide-plan/SOURCES.md`).
+`Plan id` is written once, when the brief is first saved, and never changes after that: not when the topic changes, and not when the deck is renamed. It holds only `a-z`, `0-9` and `-`, and names the plan's folders and files on every host (see `slide-plan/SOURCES.md`). `Icon set`, `Slides` and `Patched` are added by the skills; the brief form keeps them when it rewrites the header. A `local` source is on this Mac; any other host is an alias from `~/.ssh/config`. A `session=` source is a Claude Code session the user ran the experiments in (see `slide-plan/SOURCES.md`).
 
 The **body** follows:
 
@@ -103,7 +103,7 @@ Columns: `item, kind, path, source, slides, note`
 
 - `kind` is one of `picture`, `figure`, `video`, `still`, `icon`, `number`.
 - `path` is relative to the deck folder (empty for a number).
-- `source` is `<host>:<original path>` (host `local` for this Mac), the command or computation that produced it, `previous deck <file>, slide N`, or the icon URL.
+- `source` is `<host>:<original path>` (host `local` for this machine), the command or computation that produced it, `previous deck <file>, slide N`, or the icon URL.
 - `slides` names each slide that uses the item as `<section> / <title>`, several separated by `;`.
 - Every number in `slide-plan.md` has a `number` row whose `source` names the file it was read from or the computation that produced it.
 

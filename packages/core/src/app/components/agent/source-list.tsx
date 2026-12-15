@@ -16,6 +16,12 @@ import { SessionField } from './session-picker';
 
 const LOCAL_STATUS: HostStatus = { state: 'ready' };
 
+export function notReadyMessage(hosts: string[]): string {
+  return hosts.length > 1
+    ? `${hosts.join(', ')} are not ready. Do what their source rows say and check again, or remove those sources.`
+    : `${hosts[0]} is not ready. Do what its source row says and check again, or remove the source.`;
+}
+
 export function SourceList({
   sources,
   onChange,
@@ -58,6 +64,7 @@ export function SourceList({
     for (const host of remote) if (!hostStatus[host]) runCheck(host, false);
   }, [remote, hostStatus]);
 
+  // One string, so the effect below runs only when the set of hosts changes.
   const notReady = remote.filter((host) => hostStatus[host]?.state !== 'ready').join('\n');
   useEffect(() => {
     onNotReady(notReady ? notReady.split('\n') : []);

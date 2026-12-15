@@ -21,9 +21,9 @@ The plan in `slides/<id>/plan/` is the truth for content: what a slide is about,
 - **Request**: what the user wants patched, in their words: a new section or slide, or a change to existing ones. A slide named loosely ("the metrics slide", "page 12") is found in the plan by section and title; a page number maps to a slide through `index.tsx`'s page order.
 - **From the patch form**, the request may carry two more parts:
   - `Draft structure of the new part:` an outline of what to add, in any form. Plan it as the new part's sections and slides, placed where the request says, or where it fits the story.
-  - `New sources, already added to the plan header:` folders or Claude Code sessions for this patch. They are in `Sources:` already; survey them first (`SOURCES.md`), and they come before the plan's older sources for the new content.
+  - `New sources, already added to the plan header:` folders or Claude sessions for this patch. They are in `Sources:` already; survey them first (`SOURCES.md`), and they come before the plan's older sources for the new content.
 
-Read `plan/slide-plan.md`, `plan/manifest.csv`, `plan/build.json` and `plan/patches/`. The patch number `<n>` is one more than the highest of `plan/patches/patch-*.md` and the header's `Patched:` line, or 1.
+Read `plan/slide-plan.md`, `plan/manifest.csv`, `plan/build.json` and `plan/patches/`. The patch number `<n>` is one more than the highest of `plan/patches/patch-*.md` and the header's `Patched:` line, or 1. A header with no `Plan id:` line (an older plan) gets one now, by the rule in `slide-plan` step 1, before any command on a host.
 
 ## 2. Scope the request
 

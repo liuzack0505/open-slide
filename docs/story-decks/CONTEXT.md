@@ -11,8 +11,8 @@ One presentation: a folder under `slides/`. The code calls its id `slideId`.
 _Avoid_: Slide (for a whole presentation), presentation
 
 **Page**:
-One screen of a deck.
-_Avoid_: Slide (for one screen)
+One screen of a deck. The plan's own format is the one exception: a plan file says "slide" for a page it plans (`Slides:`, a slide block, "add a slide"), and the planning skills follow it when they speak of the plan.
+_Avoid_: Slide (for one screen, outside the plan's format)
 
 **Story deck**:
 A deck that has a plan.

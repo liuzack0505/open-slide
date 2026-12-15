@@ -130,7 +130,7 @@ ticked files: the agent picks the folders to explore from the digest.
     on the host and fetched with `scp` into `slides/<id>/assets/`. Nothing on
     a host is written outside the staging folder, and nothing there is
     deleted: the user removes it.
-  - Stops only when `Review: on` (plan approval) or when a production step would
+  - Stops only when `Review: on` (the user accepts the plan) or when a production step would
     end after "Ready by" (per step: full or cheaper version).
 - `slide-plan-build` — builds `slides/<id>/index.tsx` from `plan/` + `assets/`
   and applies pending patches (`plan/patches/` files newer than
@@ -175,7 +175,7 @@ slides/<id>/
   the host. Everything else follows the panel's permission mode.
 - A new blank deck is renamed from the brief's topic when its first
   `/slide-plan` message arrives, before the turn starts.
-- Codex provider: network needs Full Access; the form warns when a remote
+- Codex provider: network needs Full Access; the form warns when a host
   source is picked without it.
 
 ## SSH speed
@@ -183,8 +183,8 @@ slides/<id>/
 Logins to lab hosts take seconds, so every `ssh`/`scp` (dev server and
 agent) shares one master connection per host:
 `-o ControlMaster=auto -o ControlPath=~/.ssh/osd-%C -o ControlPersist=10m`.
-The ready check opens it; later calls reuse it (~0.03–0.2 s). The trust checker
-accepts only that exact `ControlPath`. Remote listings also prefetch one level
+The ready check opens it; later calls reuse it (~0.03–0.2 s). The trust rules
+accept only that exact `ControlPath`. Remote listings also prefetch one level
 of subfolders, cached in the browser, so opening a folder is instant.
 
 ## One-time host setup

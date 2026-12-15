@@ -4,7 +4,7 @@ How `slide-plan` and `slide-patch` survey a source and produce assets from it. A
 
 You do all the work yourself, on every source. A host needs nothing but SSH login: you send it commands and scripts, and fetch what they make.
 
-The deck folder is `slides/<id>/`. `<plan>` is the header's `Plan id`: it names the **staging folder** `~/slideplan-out/<plan>/` on every host, and stays the same when the deck is renamed, so read it from the header at the start of every run and never build a host path from `<id>`. A session's digest folder is named `session-<first 8 characters of its id>`, so two sessions never share one.
+The deck folder is `slides/<id>/`. `<plan>` is the header's `Plan id` (a header from an older plan has none: give it one first, as `slide-plan` step 1 says): it names the **staging folder** `~/slideplan-out/<plan>/` on every host, and stays the same when the deck is renamed, so read it from the header at the start of every run and never build a host path from `<id>`. A session's digest folder is named `session-<first 8 characters of its id>`, so two sessions never share one.
 
 ## Rules for every source
 
@@ -15,11 +15,11 @@ The deck folder is `slides/<id>/`. `<plan>` is the header's `Plan id`: it names 
 
 ## Claude session sources
 
-The session tells you where the results are and how they were made, so the survey starts from it instead of from a folder. `digest.py` (next to this file) turns the session, the sessions it continued in and its helper agents into `digest.md`: folders touched, files written (marked when missing now), the longest and the failed commands, the user's prompts, then the full timeline. It reads the session and never changes it. It needs `python3` (any 3.x, standard library only).
+The Claude session tells you where the results are and how they were made, so the survey starts from it instead of from a folder. `digest.py` (next to this file) turns the Claude session, the sessions it continued in and its helper agents into `digest.md`: folders touched, files written (marked when missing now), the longest and the failed commands, the user's prompts, then the full timeline. It reads the session and never changes it. It needs `python3` (any 3.x, standard library only).
 
 - Read the summary sections of `digest.md` first, then search the timeline for each section of the outline.
-- Survey the session's start folder and the folders the digest lists that bear on the outline. You decide which of them to explore.
-- The session is a lead, not a source of truth: check every file it names on disk and read every number again from its file. A number only the conversation states is written `[TODO: verify]`.
+- Survey the Claude session's start folder and the folders the digest lists that bear on the outline. You decide which of them to explore.
+- The Claude session is a lead, not a source of truth: check every file it names on disk and read every number again from its file. A number only the conversation states is written `[TODO: verify]`.
 - Take from it, beyond the inventory: what was run (scripts, commands, configs), the results and conclusions stated in the session, what failed and how it was fixed, and how long runs took (for the estimates).
 
 ## Local sources
@@ -72,7 +72,7 @@ When the inventory needs logic (reading many metric files, walking a large tree)
 <ssh> <host> 'python3 ~/slideplan-out/<plan>/digest.py <session id> ~/slideplan-out/<plan>/session-<8> && sed -n "1,/^## Timeline/p" ~/slideplan-out/<plan>/session-<8>/digest.md'
 ```
 
-Search the timeline with `grep -n -i "<topic>" …/digest.md | head -50` inside the quotes. Without `python3` on the host, tell the user the session cannot be read there and go on with the host's folder sources.
+Search the timeline with `grep -n -i "<topic>" …/digest.md | head -50` inside the quotes. Without `python3` on the host, tell the user the Claude session cannot be read there and go on with the host's folder sources.
 
 ### H3. Produce
 
