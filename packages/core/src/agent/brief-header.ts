@@ -12,6 +12,7 @@ const TEXT_LINES: TextLine[] = [
   { key: 'theme', label: 'Theme', blank: 'none' },
 ];
 const PREVIOUS_DECKS: TextLine = { key: 'previousDecks', label: 'Previous decks', blank: 'none' };
+const PLAN_ID = 'Plan id';
 const REVIEW = 'Review';
 const STRUCTURE = 'Draft structure';
 const SOURCES = 'Sources';
@@ -21,7 +22,7 @@ const TEXT_BY_LABEL = new Map(
 );
 const KNOWN_KEYS = new Set<string>([
   ...TEXT_BY_LABEL.keys(),
-  ...[REVIEW, STRUCTURE, SOURCES].map((k) => k.toLowerCase()),
+  ...[PLAN_ID, REVIEW, STRUCTURE, SOURCES].map((k) => k.toLowerCase()),
 ]);
 
 const INDENTED_RE = /^\s{2,}\S/;
@@ -87,6 +88,8 @@ export function parseBriefHeader(markdown: string): StoryBrief {
     const text = TEXT_BY_LABEL.get(kv.key);
     if (text) {
       brief[text.key] = text.blank === 'none' && kv.value === 'none' ? '' : kv.value;
+    } else if (kv.key === PLAN_ID.toLowerCase()) {
+      brief.planId = kv.value;
     } else if (kv.key === REVIEW.toLowerCase()) {
       brief.review = /^(on|yes|true)$/i.test(kv.value);
     } else if (kv.key === STRUCTURE.toLowerCase()) {
@@ -137,6 +140,7 @@ function keptHeaderLines(header: string): string[] {
 export function serializeBriefHeader(brief: StoryBrief, previousHeader = ''): string {
   const title = oneLine(brief.title) || oneLine(brief.topic) || 'Untitled deck';
   const out = [`# ${title}`, ''];
+  if (brief.planId) out.push(`${PLAN_ID}: ${brief.planId}`);
   for (const line of TEXT_LINES) {
     const text = textLine(line, brief);
     if (text !== null) out.push(text);

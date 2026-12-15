@@ -11,7 +11,7 @@ A deck was planned by `slide-plan` and built by `slide-plan-build`. Now the user
 Read first:
 
 - [`../slide-plan-build/references/handoff-schema.md`](../slide-plan-build/references/handoff-schema.md): the plan, the patch format, `build.json`.
-- [`../slide-plan/REMOTE.md`](../slide-plan/REMOTE.md): surveying and producing from local and SSH sources.
+- [`../slide-plan/SOURCES.md`](../slide-plan/SOURCES.md): surveying and producing from local and host sources.
 
 The plan in `slides/<id>/plan/` is the truth for content: what a slide is about, its assets, its notes. How the pages look is outside the plan and outside this skill.
 
@@ -21,7 +21,7 @@ The plan in `slides/<id>/plan/` is the truth for content: what a slide is about,
 - **Request**: what the user wants patched, in their words: a new section or slide, or a change to existing ones. A slide named loosely ("the metrics slide", "page 12") is found in the plan by section and title; a page number maps to a slide through `index.tsx`'s page order.
 - **From the patch form**, the request may carry two more parts:
   - `Draft structure of the new part:` an outline of what to add, in any form. Plan it as the new part's sections and slides, placed where the request says, or where it fits the story.
-  - `New sources, already added to the plan header:` folders or Claude Code sessions for this patch. They are in `Sources:` already; survey them first (`REMOTE.md`), and they come before the plan's older sources for the new content.
+  - `New sources, already added to the plan header:` folders or Claude Code sessions for this patch. They are in `Sources:` already; survey them first (`SOURCES.md`), and they come before the plan's older sources for the new content.
 
 Read `plan/slide-plan.md`, `plan/manifest.csv`, `plan/build.json` and `plan/patches/`. The patch number `<n>` is one more than the highest of `plan/patches/patch-*.md` and the header's `Patched:` line, or 1.
 
@@ -32,13 +32,13 @@ Read `plan/slide-plan.md`, `plan/manifest.csv`, `plan/build.json` and `plan/patc
 
 Dividing a slide because it must say more is content: two slides with their own titles. Dividing a slide that looks crowded is look.
 
-New sources: when the request names a folder or server that is not in the header's `Sources:`, add it to the list (host `local` or an alias from `~/.ssh/config`).
+New sources: when the request names a folder or host that is not in the header's `Sources:`, add it to the list (host `local` or an alias from `~/.ssh/config`).
 
 ## 3. Plan the change
 
 Turn the content request into **operations**: add, change, remove or move a slide; add, remove or move a section. Plan each added and changed slide as `slide-plan` plans a slide: one message, a short noun-phrase title unique within its section, one `main` graphic, assets chosen in the order native figure → existing results → produced from results → text, and nothing about position or color.
 
-Survey the sources the new content needs (`REMOTE.md`); the manifest's `source` column shows where the plan's assets came from — look there first. Reuse the plan's vocabulary.
+Survey the sources the new content needs (`SOURCES.md`); the manifest's `source` column shows where the plan's assets came from — look there first. Reuse the plan's vocabulary.
 
 Read each change as the audience would, with the slides around it. A change can open a **gap** (a new term used before its definition, a removed slide a later one leans on): add a bridge as one more operation.
 
@@ -46,7 +46,7 @@ Estimate each production step against `Ready by`; for late steps, ask full or ch
 
 ## 4. Produce assets
 
-Produce the new assets by the rules of `slide-plan` step 6: remote sources through a `produce` job (its zip is fetched into `slides/<id>/assets/` and unpacked as an asset zip), local sources directly. Trace every new number to a `number` row; one you cannot trace is written `[TODO: verify]`.
+Produce the new assets by the rules of `slide-plan` step 6: host sources through scripts and detached jobs (their zip is fetched into `slides/<id>/assets/` and unpacked as an asset zip), local sources directly. The scripts of earlier steps are in `plan/jobs/` and still on the host: change and run one again when that is all a patch needs. Trace every new number to a `number` row; one you cannot trace is written `[TODO: verify]`.
 
 ## 5. Write the patch and update the plan
 

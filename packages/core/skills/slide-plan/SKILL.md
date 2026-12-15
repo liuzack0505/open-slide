@@ -1,6 +1,6 @@
 ---
 name: slide-plan
-description: Plan and build a storytelling, visual-first deck from the user's own research results, experiments or data — in local folders or on SSH servers. Use when the user wants slides about their results or an experiment, mentions a server, folder, audience or report time, says "plan my slides", or starts with /slide-plan. Gathers assets from every source, writes the plan into slides/<id>/plan/, then continues into slide-plan-build. Not for a general deck with no source material (use create-slide).
+description: Plan and build a storytelling, visual-first deck from the user's own research results, experiments or data — in local folders or on hosts reached over SSH. Use when the user wants slides about their results or an experiment, mentions a host, folder, audience or report time, says "plan my slides", or starts with /slide-plan. Gathers assets from every source, writes the plan into slides/<id>/plan/, then continues into slide-plan-build. Not for a general deck with no source material (use create-slide).
 argument-hint: "[topic, audience, report time, sources]"
 ---
 
@@ -13,7 +13,7 @@ You run once, at the start of a deck, from the brief to a built deck: survey the
 Read before you start:
 
 - [`../slide-plan-build/references/handoff-schema.md`](../slide-plan-build/references/handoff-schema.md): the plan folder you write.
-- [`REMOTE.md`](REMOTE.md): how to survey and produce from local and SSH sources.
+- [`SOURCES.md`](SOURCES.md): how to survey and produce from local and host sources.
 
 The run does not stop for the user, except in two cases: the header says `Review: on` (step 5), or a production step would end after `Ready by` (step 4). Everywhere else you decide alone and record what you decided.
 
@@ -25,6 +25,8 @@ The deck is `slides/<id>/` (from the turn's context). Its brief is the header of
 - **No header, but the user's message holds the brief**: write the header yourself, in the schema's format.
 - **Required fields missing** (topic, audience, report time, at least one source): end your turn with an `<open-slide-brief>` block holding what you know (the panel turns it into the form). Never ask for them in plain text.
 
+**Plan id.** A header you write gets its `Plan id:` line from the schema's format; make the random part with `openssl rand -hex 3`. A header that has none (an older plan) gets one now, before any command on a host. A header that has one keeps it unchanged.
+
 Fill what the user left open: no draft structure → draft one from what the sources and the conversation say; no audience background → technical, outside the user's subfield; no Ready by → 2 hours before Report; no Length → 15 min.
 
 **Previous decks** (other decks under `slides/`, or `.pptx`/`.pdf` files): read their text, notes and images. They supply the **vocabulary** of the new deck (names, notation, metric labels) and a record of what this audience already knows. Their look plays no part.
@@ -33,7 +35,7 @@ Pick a short title for the plan, its `# ` heading. It is not the deck's name: ne
 
 ## 2. Survey every source
 
-Follow [`REMOTE.md`](REMOTE.md): local sources yourself; each remote server through R1–R5 with one `survey` job for all of its sources. A session source starts from the session's digest (REMOTE.md, **Session sources**). Start the remote surveys first and work on local sources while they run.
+Follow [`SOURCES.md`](SOURCES.md): local sources with your own tools; each host through H1–H2. A Claude session source starts from the session's digest (SOURCES.md, **Claude session sources**). Start any long survey script on a host first, and work on the other sources while it runs.
 
 Each survey gives, per section of the outline:
 
@@ -76,7 +78,7 @@ Icons come from Lucide: look up the current version (`https://registry.npmjs.org
 
 **Decide alone.** When what belongs on a slide is ambiguous, choose what serves its message best. When a slide has no usable source: a native concept diagram, an asset you could produce, text, or a placeholder the user will supply — in that order. Keep a list of these decisions, one line each.
 
-**Late steps.** Estimate every production step (see **Estimates and Ready by** in `REMOTE.md`). When one or more steps are late, ask the user once, with the AskUserQuestion tool (or the panel's question block), one question per late step, at most four per round:
+**Late steps.** Estimate every production step (see **Estimates and Ready by** in `SOURCES.md`). When one or more steps are late, ask the user once, with the AskUserQuestion tool (or the panel's question block), one question per late step, at most four per round:
 
 - question: `<what it is> would end <time>, after Ready by <time>.`
 - options: `Full — <what you get>, ends <time>` and `Cheaper — <what you get>, ends <time>`
@@ -104,7 +106,7 @@ The user may add, drop, rename or reorder a section, or drop a bridge: replan wh
 
 ## 6. Produce assets
 
-- **Remote sources**: one `produce` job per server holding the steps of all its sources, run detached (R3–R6 in `REMOTE.md`). Start every remote job before working on local ones.
+- **Host sources**: write each step as a script, run the long ones as detached jobs, then fetch the outputs as a zip (H3–H5 in `SOURCES.md`). Start every host job before working on local sources.
 - **Local sources**: produce into `slides/<id>/assets/` yourself.
 - **Rules for every asset**: result images copied as-is into `assets/pictures/` (PDF/EPS → PNG at 300 dpi); code-generated figures into `assets/figures/` as SVG (PNG when SVG is impractical), in the deck's **figure colors**: when the header names a theme, its background, text and accent from the palette in `themes/<theme>.md`; otherwise neutral (white background, dark gray text). Always sans-serif and a colorblind-safe palette for the series; videos into `assets/videos/` (H.264 MP4, ≤ 1920 px wide) with a backup still.
 - **Trace** every number: a `number` row in `manifest.csv` naming the file it was read from or the computation. A number you cannot trace is written `[TODO: verify]`.

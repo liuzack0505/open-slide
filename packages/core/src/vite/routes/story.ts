@@ -41,15 +41,15 @@ const askingSession = (value: unknown) => (typeof value === 'string' ? value : n
 async function checkHost(host: string, fresh: boolean): Promise<HostCheck> {
   if (isLocalHost(host)) return { ready: true };
   if (fresh) await closeSharedSsh(host);
-  // `echo` exists in every remote shell, so this tests the login alone;
-  // a Windows server logs in but cannot run the worker's POSIX commands.
+  // Planning sends a host POSIX shell commands. A Windows host logs in and
+  // echoes, but leaves `$0` as it is.
   try {
     const { stdout } = await runSsh(host, 'echo osd-ok $0');
     if (!stdout.includes('$0')) return { ready: true };
     return {
       ready: false,
       reason: 'unsupported',
-      error: 'logged in, but the server shell is not POSIX (Windows?)',
+      error: 'logged in, but the host shell is not POSIX (Windows?)',
     };
   } catch (err) {
     const error = (err as Error).message;

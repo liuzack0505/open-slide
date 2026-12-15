@@ -4,6 +4,9 @@ Personal fork feature (branch `feat/slide-plan`). Merges the story-slide workflo
 (plan a storytelling, visual-first deck from research results) into open-slide.
 The story-slide repo is deprecated and untouched.
 
+Words: [`story-decks/CONTEXT.md`](story-decks/CONTEXT.md). Decisions:
+[`story-decks/adr/`](story-decks/adr/).
+
 ## Triggers
 
 | Trigger | Result |
@@ -28,13 +31,14 @@ Required: topic, audience, report time, at least one source.
 
 A source is `Local` or a host alias read from `~/.ssh/config` (wildcards
 skipped), with a ready check (`ssh -o BatchMode=yes <alias> 'echo osd-ok $0'`, which also
-flags a server whose shell is not POSIX), a folder
-browser (local `readdir` or remote `ssh <alias> ls`), and ticked files/folders.
+flags a host whose shell is not POSIX), a folder
+browser (local `readdir` or `ssh <alias> ls` on a host), and ticked files/folders.
 
 Saved as the header of `slides/<id>/plan/slide-plan.md`:
 
 ```markdown
 # <working title>
+Plan id: <topic words>-<6 hex>
 Topic: …
 Audience: …
 Report: 2026-12-12 14:00
@@ -47,6 +51,9 @@ Sources:
 - local:~/data/objects — ten-object renders
 Previous decks: slides/old-talk
 ```
+
+The plan id is given on the first save and never changes, not even when the
+deck is renamed. It names the plan's staging folder on every host.
 
 The form always opens blank; only a brief the agent sends in its reply pre-fills
 its own form. A deck has one plan: on a planned deck the panel offers the patch
@@ -85,12 +92,12 @@ ticked files: the agent picks the folders to explore from the digest.
   `custom-title` record anywhere in the file, else the last `ai-title`), start
   folder, last activity and size, with search by name or folder and a
   paste-an-id option. The name search maps each transcript and scans it from
-  the end (1.0 s for 31 sessions on a server); the script needs only Python 3.6.
-- `slide-worker/digest.py` (standard-library Python, shipped with the worker)
+  the end (1.0 s for 31 sessions on a host); the script needs only Python 3.6.
+- `slide-plan/digest.py` (standard-library Python, sent to the host when needed)
   turns the session, the sessions it continued in and its helper agents into
   `digest.md`: folders touched (existing only), files written (missing ones
   marked), longest and failed commands, user prompts, timeline. 172 MB → 0.8 MB
-  in about a second. The session is never changed and never leaves the server.
+  in about a second. The session is never changed and never leaves the host.
 - The survey starts from the digest and still checks every file on disk and
   reads every number from its file; numbers only the chat states are
   `[TODO: verify]`. `survey.md` gains a `## From the session` section: what
@@ -102,32 +109,32 @@ ticked files: the agent picks the folders to explore from the digest.
 - `slide-plan` — reads the brief, surveys every source, plans the story locally,
   produces assets, then continues into `slide-plan-build`.
   - Local source: the panel agent surveys and produces directly into the deck.
-  - Remote sources: syncs `slide-worker` to the server's `~/.claude/skills/`,
-    runs `ssh <alias> claude -p "/slide-worker <job file>"` detached (`nohup`)
-    for the survey and then the produce job. One job per server covers every
-    source on it, so its files are named by the host alone (no per-source
-    suffixes) and one worker can connect a session with the folder it wrote.
-    The agent waits with repeated checks (each up to 9 min, Bash timeout
-    10 min) until the worker writes `DONE`; a saved process id tells a running
-    job from a crashed one. The produce job writes an asset zip on the server,
-    fetched with `scp` into `slides/<id>/assets/`.
+  - Host sources: the panel agent does the work itself over SSH
+    (`slide-plan/SOURCES.md`). It reads with plain commands, writes scripts
+    into `plan/jobs/`, sends them to the staging folder
+    `~/slideplan-out/<plan id>/` and runs them there. A long script is a
+    **job**: started detached (`nohup`), with its exit code written to a
+    `.done` file and its process id saved. The agent waits with repeated
+    checks (each up to 9 min, Bash timeout 10 min) that answer `0`, an exit
+    code, `running` or `stopped`. The outputs are packed into one asset zip
+    on the host and fetched with `scp` into `slides/<id>/assets/`. Nothing on
+    a host is written outside the staging folder, and nothing there is
+    deleted: the user removes it.
   - Stops only when `Review: on` (plan approval) or when a production step would
     end after "Ready by" (per step: full or cheaper version).
 - `slide-plan-build` — builds `slides/<id>/index.tsx` from `plan/` + `assets/`
-  (or from a plan zip), and applies patches (pending `plan/patches/` files or a
-  patch zip): surgical page edits, a zip patch always takes the next free deck
-  number (renumbered without asking), the same patch (same hash as it arrived)
-  skipped. Records applied patches in `plan/build.json` (source → deck number).
+  and applies pending patches (`plan/patches/` files newer than
+  `plan/build.json`) with surgical page edits. Records applied patches in
+  `plan/build.json`.
   - Page rules live in `slide-plan-build/references/slide-rules.md` and cover
     only **what** a page shows (one message, one graphic, layout type, text
     kept to a glance, one focus; minimum parts: title, stage, page number).
     **How** it looks is the theme's, or open-slide's defaults without one; the
     skills make no look choices. Produced figures take the theme's background,
-    text and accent (`Colors:` in the produce job), neutral without a theme.
+    text and accent, neutral without a theme.
 - `slide-patch` — content change: same survey/produce loop for new assets only
-  (servers return asset zips), writes `plan/patches/patch-<n>.md` and updates
+  (hosts return asset zips), writes `plan/patches/patch-<n>.md` and updates
   the plan, then `slide-plan-build` applies it.
-- `slide-worker` — internal, runs on servers only.
 
 Plan folder inside a deck:
 
@@ -140,7 +147,7 @@ slides/<id>/
     ├── manifest.csv
     ├── build.json        applied patches
     ├── patches/patch-<n>.md
-    └── jobs/             job files sent to servers
+    └── jobs/             scripts sent to hosts
 ```
 
 ## Approvals
@@ -148,41 +155,35 @@ slides/<id>/
 - Claude provider: `ssh`/`scp`/`rsync` whose remote host is listed in the
   deck's `Sources:` are auto-approved (unless the mode is Supervised). The
   sources are re-read on every command. A copy may send files only from the
-  deck or `.agents/skills/slide-worker/`, and fetch only into the deck's
+  deck or `.agents/skills/slide-plan/`, and fetch only into the deck's
   `assets/` (never with `--delete`); paths are judged after following
-  symlinks, so a link planted by a server cannot lead outside. `rsync -e` is
+  symlinks, so a link planted by a host cannot lead outside. `rsync -e` is
   accepted only as `ssh` with the safe options, and no ssh option may follow
   the host. Everything else follows the panel's permission mode.
 - A new blank deck is renamed from the brief's topic when its first
-  `/slide-plan` message arrives, before the turn starts, so server staging
-  paths always use the final id.
+  `/slide-plan` message arrives, before the turn starts.
 - Codex provider: network needs Full Access; the form warns when a remote
   source is picked without it.
-- Server agent (`claude -p`): fixed allow-list in the server's
-  `~/.claude/settings.json` (setup checklist).
 
 ## SSH speed
 
-Logins to the lab servers take seconds, so every `ssh`/`scp` (dev server and
+Logins to lab hosts take seconds, so every `ssh`/`scp` (dev server and
 agent) shares one master connection per host:
 `-o ControlMaster=auto -o ControlPath=~/.ssh/osd-%C -o ControlPersist=10m`.
 The ready check opens it; later calls reuse it (~0.03–0.2 s). The trust checker
 accepts only that exact `ControlPath`. Remote listings also prefetch one level
 of subfolders, cached in the browser, so opening a folder is instant.
 
-## One-time server setup
+## One-time host setup
 
-1. `ssh-copy-id -i ~/.ssh/id_rsa.pub <alias>`; check
-   `ssh -o BatchMode=yes <alias> true`. Servers without key login are not
-   supported.
-2. Install Claude Code on the server and sign in; `api.anthropic.com` reachable.
-3. Allow-list in the server's `~/.claude/settings.json` (see
-   `packages/core/skills/slide-worker/SETUP.md`).
+`ssh-copy-id <alias>`; check `ssh -o BatchMode=yes <alias> true`. A host
+without key login is not supported. Nothing is installed on a host;
+`python3` is needed there only for a Claude session source.
 
 ## Testing
 
 1. `apps/demo` with hot reload.
-2. `my-deck` linked to the fork's built core, end to end on a real server.
+2. `my-deck` linked to the fork's built core, end to end on a real host.
 
 ## Out of scope
 

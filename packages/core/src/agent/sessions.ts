@@ -10,12 +10,12 @@ import type { ClaudeSession } from './types.ts';
 const DIGEST_PY = path.join(
   findPackageRoot(fileURLToPath(import.meta.url)),
   'skills',
-  'slide-worker',
+  'slide-plan',
   'digest.py',
 );
 
-// The script goes in on stdin rather than from the server's skills folder: the
-// form lists sessions before slide-plan has copied the worker skill there.
+// The script goes in on stdin rather than from a file on the host: the form
+// lists sessions before slide-plan has sent the script there.
 const LIST_COMMAND = 'python3 -I - --list';
 
 function runLocalPython(script: string, env?: NodeJS.ProcessEnv): Promise<string> {

@@ -3,6 +3,7 @@ import {
   emptyBrief,
   mergeBrief,
   missingBriefFields,
+  normalizeBrief,
   readyByFor,
   remoteHosts,
   type StoryBrief,
@@ -150,5 +151,28 @@ describe('session sources', () => {
       sources: [{ host: 'DSX', session: 'abc-123', path: '', fetch: '', files: [] }],
     };
     expect(missingBriefFields(brief)).not.toContain('sources');
+  });
+});
+
+describe('plan id', () => {
+  it('is written under the title and read back', () => {
+    const header = serializeBriefHeader({
+      ...emptyBrief(),
+      planId: 'masks-0a1b2c',
+      topic: 'Masks',
+    });
+    expect(header.startsWith('# Masks\n\nPlan id: masks-0a1b2c\nTopic: Masks\n')).toBe(true);
+    expect(parseBriefHeader(header).planId).toBe('masks-0a1b2c');
+  });
+
+  it('is left out of a header that has none, and is never taken from the browser', () => {
+    expect(serializeBriefHeader({ ...emptyBrief(), topic: 'Masks' })).not.toContain('Plan id');
+    expect(normalizeBrief({ planId: 'forged', topic: 'Masks' })).toEqual({ topic: 'Masks' });
+  });
+
+  it('is not repeated when a header is saved again', () => {
+    const first = serializeBriefHeader({ ...emptyBrief(), planId: 'masks-0a1b2c', topic: 'Masks' });
+    const again = writeBriefIntoPlan({ ...parseBriefHeader(first), audience: 'Lab' }, first);
+    expect(again.match(/Plan id:/g)).toHaveLength(1);
   });
 });

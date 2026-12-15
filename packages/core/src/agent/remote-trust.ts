@@ -178,7 +178,7 @@ function realTarget(target: string): string {
   }
 }
 
-// scp follows symlinks when it copies a folder, so a link a server planted in
+// scp follows symlinks when it copies a folder, so a link a host planted in
 // a fetched zip could send ~/.ssh or write outside the deck on a later copy.
 function treeStaysInside(start: string, roots: string[]): boolean {
   const seen = new Set<string>();

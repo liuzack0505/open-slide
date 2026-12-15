@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { AGENTS_SKILLS_DIR } from '../cli/sync.ts';
@@ -5,6 +6,20 @@ import { type BriefSource, isFilledSource, remoteHosts, type StoryBrief } from '
 import { parseBriefHeader, writeBriefIntoPlan } from './brief-header.ts';
 import type { RemoteTrust } from './remote-trust.ts';
 import { listSshHosts } from './ssh.ts';
+
+const PLAN_ID_TOPIC_MAX = 32;
+
+// The id names the plan's folders on a host, so it must stay a safe folder
+// name and never repeat: two decks may share a topic, or a deck's folder name.
+export function newPlanId(topic: string): string {
+  const slug = topic
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+/, '')
+    .slice(0, PLAN_ID_TOPIC_MAX)
+    .replace(/-+$/, '');
+  return `${slug || 'plan'}-${randomBytes(3).toString('hex')}`;
+}
 
 export function planFile(deckDir: string): string {
   return path.join(deckDir, 'plan', 'slide-plan.md');
@@ -31,8 +46,8 @@ export async function readPlan(
   return text === null ? null : { brief: parseBriefHeader(text), sections: planSections(text) };
 }
 
-// Sources join the header before the patch runs: remote trust reads the
-// header's Sources, so the agent's ssh to a new server is approved like the rest.
+// Sources join the header before the patch runs: host trust reads the
+// header's Sources, so the agent's ssh to a new host is allowed like the rest.
 export async function addPlanSources(deckDir: string, sources: BriefSource[]): Promise<boolean> {
   const brief = await readPlanBrief(deckDir);
   if (!brief) return false;
@@ -46,8 +61,10 @@ export async function addPlanSources(deckDir: string, sources: BriefSource[]): P
 export async function writePlanBrief(deckDir: string, brief: StoryBrief): Promise<void> {
   const file = planFile(deckDir);
   const existing = await fs.readFile(file, 'utf8').catch(() => '');
+  // Given once and kept for good: a host already holds folders under this name.
+  const planId = parseBriefHeader(existing).planId || newPlanId(brief.topic);
   await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(file, writeBriefIntoPlan(brief, existing));
+  await fs.writeFile(file, writeBriefIntoPlan({ ...brief, planId }, existing));
 }
 
 export async function remoteTrustForDeck(
@@ -62,7 +79,7 @@ export async function remoteTrustForDeck(
   return {
     cwd,
     hosts,
-    readRoots: [deckDir, path.join(cwd, AGENTS_SKILLS_DIR, 'slide-worker')],
+    readRoots: [deckDir, path.join(cwd, AGENTS_SKILLS_DIR, 'slide-plan')],
     writeRoot: path.join(deckDir, 'assets'),
   };
 }

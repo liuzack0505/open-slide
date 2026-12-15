@@ -1,6 +1,6 @@
 # Handoff schema
 
-The contract between the skills that write content (`slide-plan`, `slide-patch`, and `slide-worker` on servers) and the one that builds pages (`slide-plan-build`). Everything lives inside the deck folder; paths in the plan are relative to it.
+The contract between the skills that write content (`slide-plan` and `slide-patch`) and the one that builds pages (`slide-plan-build`). Everything lives inside the deck folder; paths in the plan are relative to it.
 
 ```text
 slides/<id>/
@@ -15,7 +15,7 @@ slides/<id>/
     ├── manifest.csv       every asset and every traced number, with its source
     ├── build.json         which patches the deck already has
     ├── patches/           patch-<n>.md, one per content change
-    └── jobs/              job files sent to servers (working files)
+    └── jobs/              scripts run on the sources (kept as a record)
 ```
 
 An asset path in the plan, such as `assets/figures/accepted_masks.svg`, is the same path relative to `slides/<id>/`, so a page imports it as `./assets/figures/accepted_masks.svg`.
@@ -27,6 +27,7 @@ The **header** is the brief: written by the brief form (or by the agent from the
 ```markdown
 # <Plan title>
 
+Plan id: <topic in lowercase words joined by hyphens, at most 32 characters>-<6 random hex characters>
 Topic: <one line>
 Audience: <who, and what background they have>
 Report: <YYYY-MM-DD HH:mm>
@@ -45,7 +46,7 @@ Slides: <count>
 Patched: patch <n>
 ```
 
-`Icon set`, `Slides` and `Patched` are added by the skills; the form keeps them when it rewrites the header. A `local` source is on this Mac; any other host is an alias from `~/.ssh/config`. A `session=` source is a Claude Code session the user ran the experiments in (see `slide-plan/REMOTE.md`).
+`Plan id` is written once, when the brief is first saved, and never changes after that: not when the topic changes, and not when the deck is renamed. It holds only `a-z`, `0-9` and `-`, and names the plan's folders and files on every host (see `slide-plan/SOURCES.md`). `Icon set`, `Slides` and `Patched` are added by the skills; the dialog keeps them when it rewrites the header. A `local` source is on this Mac; any other host is an alias from `~/.ssh/config`. A `session=` source is a Claude Code session the user ran the experiments in (see `slide-plan/SOURCES.md`).
 
 The **body** follows:
 
@@ -135,17 +136,9 @@ Icon set: lucide-static@<exact version>
 - **Slide blocks.** Every added and changed slide has a whole block. A changed slide is never written as a difference.
 - Assets are never deleted from `assets/`.
 
-## Zips
+## Asset zip
 
-Three kinds of zip may arrive in `slides/<id>/assets/` (fetched from a server, or put there by the user). `slide-plan-build` tells them apart by their content:
-
-| Zip holds | Kind | Comes from |
-|---|---|---|
-| `slide-plan.md` at its root | **plan zip** | the older story-slide plugin, or a hand-made export |
-| `patch-<n>.md` at its root | **patch zip** | a patch made elsewhere |
-| only `assets/…` and `manifest.csv` | **asset zip** | `slide-worker` on a server |
-
-Paths inside every zip are relative to the deck folder (`assets/figures/x.svg`), so the zip unpacks straight into place. A zip's `manifest.csv` holds only the rows for the files it carries.
+A host's outputs arrive in `slides/<id>/assets/` as an **asset zip**, fetched from the host's staging folder: it holds only `assets/…` and, sometimes, a `manifest.csv` with the rows for the files it carries. Paths inside it are relative to the deck folder (`assets/figures/x.svg`), so it unpacks straight into place.
 
 ## build.json
 
@@ -153,10 +146,10 @@ Paths inside every zip are relative to the deck folder (`assets/figures/x.svg`),
 {
   "applied": [
     { "source": 1, "deck": 1, "sha256": "…" },
-    { "source": 4, "deck": 2, "sha256": "…" }
+    { "source": 2, "deck": 2, "sha256": "…" }
   ]
 }
 ```
 
-- `source` is the number the patch arrived with; `deck` is the number it has in this deck's `plan/patches/`. They differ when a gap was renumbered.
-- `sha256` is the hash of the patch file as it arrived (before any renumbering), so the same patch is never applied twice.
+- `source` and `deck` are both the patch's number in `plan/patches/`.
+- `sha256` is the hash of the patch file, so the same patch is never applied twice.

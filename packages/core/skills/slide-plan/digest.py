@@ -140,7 +140,7 @@ ISO_RE = re.compile(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,6})\d*)?(Z|([+-
 
 def stamp(value):
     # Parsed by hand: datetime.fromisoformat arrived in Python 3.7, and the
-    # worker promises any 3.x.
+    # skill promises any 3.x.
     m = ISO_RE.match(value or "")
     if not m:
         return None

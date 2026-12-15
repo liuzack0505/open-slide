@@ -11,6 +11,7 @@ export type BriefSource = {
 };
 
 export type StoryBrief = {
+  planId: string;
   title: string;
   topic: string;
   audience: string;
@@ -26,6 +27,7 @@ export type StoryBrief = {
 
 export function emptyBrief(): StoryBrief {
   return {
+    planId: '',
     title: '',
     topic: '',
     audience: '',

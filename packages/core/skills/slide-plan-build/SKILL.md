@@ -1,14 +1,14 @@
 ---
 name: slide-plan-build
-description: Build or update an open-slide deck from its story plan (slides/<id>/plan/slide-plan.md and the deck's assets), or from a plan, patch or asset zip in slides/<id>/assets/. Runs automatically at the end of slide-plan and slide-patch; also use it when the user tags such a zip or asks to rebuild a planned deck. Not for decks without a plan (use slide-authoring) and not for look-only changes.
-argument-hint: "[zip in slides/<id>/assets/]"
+description: Build or update an open-slide deck from its story plan (slides/<id>/plan/slide-plan.md and the deck's assets), or from an asset zip in slides/<id>/assets/. Runs automatically at the end of slide-plan and slide-patch; also use it when the user tags such a zip or asks to rebuild a planned deck. Not for decks without a plan (use slide-authoring) and not for look-only changes.
+argument-hint: "[asset zip in slides/<id>/assets/]"
 ---
 
 # slide-plan-build
 
 You turn a story plan into pages of an open-slide deck, and you apply the plan's patches to a deck you built. Read these first:
 
-- [`references/handoff-schema.md`](references/handoff-schema.md): the plan folder, the zips and `build.json`.
+- [`references/handoff-schema.md`](references/handoff-schema.md): the plan folder, the asset zip and `build.json`.
 - [`references/slide-rules.md`](references/slide-rules.md): what a built page shows (message, graphic, text). Its look comes from the theme.
 - The `slide-authoring` skill: the file contract, the 1920×1080 canvas, type scale, `design` const, assets, `notes`, previewing, self-review. Everything it says holds, with one exception: a planned deck also keeps its `plan/` folder next to `index.tsx` and `assets/`.
 
@@ -20,11 +20,7 @@ Some things stay **exact**: the Title, every number and its unit, table cell val
 
 The deck is `slides/<id>/`: the one named in the request or the turn's context, or the folder holding the tagged zip.
 
-- **A zip in `slides/<id>/assets/`**: hash it (`shasum -a 256`), list it (`unzip -l`) and sort it by the table in the schema.
-  - **Plan zip**: unpack it into a temporary folder. Move `slide-plan.md`, `manifest.csv` and `patches/` into `plan/`, keeping the header lines the brief already wrote in `plan/slide-plan.md` (the zip's header fills only lines the brief lacks). Move `assets/` into the deck's `assets/`. Old story-slide plans give asset paths relative to the plan folder (`assets/…`): they already match.
-  - **Patch zip**: go to patch mode below with it.
-  - **Asset zip**: unpack `assets/` into the deck's `assets/` and append its `manifest.csv` rows to `plan/manifest.csv`, skipping rows already there. Then continue with whatever the request says (usually: build).
-  - Delete the zip only after the step it fed has finished without error.
+- **An asset zip in `slides/<id>/assets/`**: unpack its `assets/` into the deck's `assets/` and append its `manifest.csv` rows, when it has that file, to `plan/manifest.csv`, skipping rows already there. Delete the zip only after the unpacking has finished without error. Then continue with whatever the request says (usually: build).
 - **No zip**: read `plan/slide-plan.md`. If `index.tsx` already holds pages built from this plan and `plan/patches/` has patches newer than `plan/build.json`, go to patch mode. Otherwise build the whole deck.
 
 Download every icon URL of the plan to `assets/icons/<name>.svg` (skip icons already there). Check that every asset path in the plan exists under `slides/<id>/`.

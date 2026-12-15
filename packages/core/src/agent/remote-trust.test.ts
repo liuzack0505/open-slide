@@ -7,7 +7,7 @@ import { isTrustedRemoteCommand, type RemoteTrust, splitCommand } from './remote
 const trust: RemoteTrust = {
   cwd: '/work',
   hosts: ['lab-gpu', 'DSX'],
-  readRoots: ['/work/slides/two-step', '/work/.agents/skills/slide-worker'],
+  readRoots: ['/work/slides/two-step', '/work/.agents/skills/slide-plan'],
   writeRoot: '/work/slides/two-step/assets',
 };
 const ok = (cmd: string) => isTrustedRemoteCommand(cmd, trust);
@@ -34,9 +34,7 @@ describe('splitCommand', () => {
 
 describe('isTrustedRemoteCommand', () => {
   it('allows ssh to a source host with any quoted remote command', () => {
-    expect(
-      ok(`ssh lab-gpu 'cd ~/exp && nohup claude -p "/slide-worker survey" > run.json 2>&1 &'`),
-    ).toBe(true);
+    expect(ok(`ssh lab-gpu 'cd ~/exp && ls -la && du -sh */ | sort -h | tail -20'`)).toBe(true);
     expect(ok('ssh -o BatchMode=yes -o ConnectTimeout=5 DSX true')).toBe(true);
     expect(ok('ssh -T user@lab-gpu ls ~/exp')).toBe(true);
   });
@@ -66,19 +64,28 @@ describe('isTrustedRemoteCommand', () => {
     expect(ok('ssh lab-gpu ls -la ~/exp')).toBe(true);
   });
 
-  it('allows fetching into the deck assets and sending deck files or the worker skill', () => {
+  it('allows fetching into the deck assets and sending deck files or the digest script', () => {
     expect(ok('scp lab-gpu:~/slideplan-out/x.zip slides/two-step/assets/')).toBe(true);
     expect(ok('scp -r DSX:/data/out /work/slides/two-step/assets/figures')).toBe(true);
-    expect(ok(`scp ${mux} slides/two-step/plan/jobs/dsx-survey.md DSX:~/slideplan-out/`)).toBe(
+    expect(ok(`scp ${mux} slides/two-step/plan/jobs/eval.sh DSX:~/slideplan-out/p-1a2b3c/`)).toBe(
       true,
     );
+    expect(ok(`scp ${mux} .agents/skills/slide-plan/digest.py DSX:~/slideplan-out/p-1a2b3c/`)).toBe(
+      true,
+    );
+    expect(ok(`scp ${mux} .agents/skills/slide-authoring/SKILL.md DSX:~/`)).toBe(false);
+  });
+
+  it('allows the commands that start, check and pack a job on a host', () => {
+    const start = `cd ~/slideplan-out/p-1a2b3c && rm -f eval.done && { nohup sh -c "bash eval.sh; echo \\$? > eval.done" > eval.log 2>&1 < /dev/null & echo $! > eval.pid; }`;
+    const check = `cd ~/slideplan-out/p-1a2b3c && for i in $(seq 1 54); do test -f eval.done && break; sleep 10; done; tail -5 eval.log; cat eval.done 2>/dev/null || (kill -0 $(cat eval.pid) 2>/dev/null && echo running || echo stopped)`;
+    const pack = `cd ~/slideplan-out/p-1a2b3c && (zip -qr p-1a2b3c-1.zip assets || python3 -m zipfile -c p-1a2b3c-1.zip assets) && ls -la p-1a2b3c-1.zip`;
+    for (const remote of [start, check, pack]) {
+      expect(ok(`ssh ${mux} lab-gpu '${remote}'`)).toBe(true);
+      expect(ok(`ssh ${mux} other-host '${remote}'`)).toBe(false);
+    }
     expect(
-      ok('rsync -az --delete .agents/skills/slide-worker/ lab-gpu:~/.claude/skills/slide-worker/'),
-    ).toBe(true);
-    expect(
-      ok(
-        `rsync -az --delete -e 'ssh ${mux}' .agents/skills/slide-worker/ lab-gpu:~/.claude/skills/slide-worker/`,
-      ),
+      ok(`scp ${mux} lab-gpu:~/slideplan-out/p-1a2b3c/p-1a2b3c-1.zip slides/two-step/assets/`),
     ).toBe(true);
   });
 
