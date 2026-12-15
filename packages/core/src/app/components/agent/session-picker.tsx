@@ -68,7 +68,7 @@ export function SessionField({
               {picked?.cwd && <span className="text-muted-foreground"> · {picked.cwd}</span>}
             </>
           ) : (
-            <span className="text-muted-foreground">No session picked</span>
+            <span className="text-muted-foreground">No Claude session picked</span>
           )}
         </div>
         <Button
@@ -76,7 +76,7 @@ export function SessionField({
           variant="ghost"
           disabled={disabled}
           onClick={() => setOpen((o) => !o)}
-          title="Pick a session"
+          title="Pick a Claude session"
         >
           {open ? <ChevronUp className="size-3.5" /> : <History className="size-3.5" />}
         </Button>
@@ -90,15 +90,19 @@ export function SessionField({
             )}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by name or folder, or paste a session id"
+            placeholder="Search by name or folder, or paste a Claude session id"
           />
           <ul className="max-h-48 overflow-y-auto py-0.5">
             {!sessions && !error && (
-              <li className="px-2 py-1 text-[11px] text-muted-foreground">Loading sessions…</li>
+              <li className="px-2 py-1 text-[11px] text-muted-foreground">
+                Loading Claude sessions…
+              </li>
             )}
             {error && <li className="px-2 py-1 text-[11px] text-destructive">{error}</li>}
             {sessions && shown.length === 0 && !pastedId && (
-              <li className="px-2 py-1 text-[11px] text-muted-foreground">No sessions found</li>
+              <li className="px-2 py-1 text-[11px] text-muted-foreground">
+                No Claude sessions found
+              </li>
             )}
             {pastedId && (
               <li>
@@ -110,7 +114,7 @@ export function SessionField({
                   }}
                   className="w-full px-2 py-1 text-left text-[11.5px] hover:bg-muted"
                 >
-                  Use session id <span className="font-mono">{query.trim()}</span>
+                  Use Claude session id <span className="font-mono">{query.trim()}</span>
                 </button>
               </li>
             )}

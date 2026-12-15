@@ -11,12 +11,19 @@ Words: [`story-decks/CONTEXT.md`](story-decks/CONTEXT.md). Decisions:
 
 | Trigger | Result |
 | --- | --- |
-| "Story deck from my results" in the agent panel (new blank deck or an existing deck) | brief form |
+| Opening the agent panel on a deck that has no plan | brief form |
+| "Story deck from my results" in the agent panel | brief form |
 | `/slide-plan …` or plain language ("plan my slides from my results") with an incomplete brief | agent replies with an `<open-slide-brief>` block → panel renders the brief form, pre-filled |
 | Brief complete (form submitted, or the message already has everything) | `slide-plan` runs |
 | "Patch the plan" in the agent panel, or its chip above the composer (a deck whose `plan/slide-plan.md` has sections) | patch form → `/slide-patch` |
 | `/slide-patch …` or a content change on a deck that has `plan/slide-plan.md` | `slide-patch` runs |
 | A look change on any deck | built-in: inspector, visual editor, `slide-authoring` |
+
+The brief and patch forms cover the panel below its top row; the message box
+is hidden under them. "Chat" in the top row goes back to the conversation.
+A deck with no plan opens on the brief form, except while a turn runs on it
+and after the user chose the chat for that deck (remembered until the page
+reloads). The patch form opens only from its button.
 
 No `/`, `$` or `@` menus. Skills stay model-invocable; routing lives in skill
 descriptions and the panel system prompt. When unclear, the agent asks once:

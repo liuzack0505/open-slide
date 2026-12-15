@@ -18,7 +18,7 @@ const FAILURES: Record<
   },
   'host-key': {
     state: 'needs-login',
-    hint: (host) => `Unknown server key: connect once with ssh ${host} in a terminal to accept it.`,
+    hint: (host) => `Unknown host key: connect once with ssh ${host} in a terminal to accept it.`,
   },
   unreachable: { state: 'unreachable', hint: (_, error) => `Can't connect: ${error}` },
   unsupported: { state: 'unsupported', hint: (_, error) => error },

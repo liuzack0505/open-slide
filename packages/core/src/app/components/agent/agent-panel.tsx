@@ -56,6 +56,10 @@ const CREATE_THEME_PROMPT =
 
 type SendOptions = { fresh?: boolean; newDeckContext?: boolean };
 
+// Decks where the user left the brief form for the chat. Kept outside the
+// panel so that closing and opening it again does not bring the form back.
+const choseChat = new Set<string>();
+
 export function AgentPanel({
   context,
   onClose,
@@ -74,6 +78,7 @@ export function AgentPanel({
   const [manage, setManage] = useState(false);
   const [view, setView] = useState<'chat' | 'history'>('chat');
   const [briefOpen, setBriefOpen] = useState(false);
+  const [, setChatChosen] = useState(0);
   const navigate = useNavigate();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const running = session?.status === 'running';
@@ -157,6 +162,7 @@ export function AgentPanel({
       const deck = contextRef.current.slideId;
       if (!deck) throw new Error('Open or create a deck first.');
       await saveBrief(deck, brief, activeId);
+      choseChat.add(deck);
       setBriefOpen(false);
       // A story brief already says how to draft the deck, so the blank-deck
       // create-slide instructions stay out of it.
@@ -188,12 +194,12 @@ export function AgentPanel({
     [context.slideId, provider?.id, permissionMode, submitBrief],
   );
 
-  const [planned, setPlanned] = useState(false);
+  const [planned, setPlanned] = useState<boolean | null>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a form left open on one deck must not carry over to the next
   useEffect(() => {
     setBriefOpen(false);
-    setPlanned(false);
+    setPlanned(null);
   }, [slideId]);
 
   // The brief's header is saved before the first turn, so a plan counts only
@@ -210,9 +216,19 @@ export function AgentPanel({
     };
   }, [slideId, running]);
 
+  // A deck with no plan opens on the brief form. The chat shows in its place
+  // while a turn runs, and for good once the user chose it.
+  const formOpen =
+    briefOpen || (planned === false && !running && slideId !== null && !choseChat.has(slideId));
+  const showChat = () => {
+    if (slideId) choseChat.add(slideId);
+    setBriefOpen(false);
+    setChatChosen((n) => n + 1);
+  };
+
   useEffect(() => {
-    if (isNewDeck && connected) textareaRef.current?.focus();
-  }, [isNewDeck, connected]);
+    if (isNewDeck && connected && !formOpen) textareaRef.current?.focus();
+  }, [isNewDeck, connected, formOpen]);
 
   // A request made while a turn runs waits for it to end, then joins the same
   // conversation.
@@ -279,7 +295,7 @@ export function AgentPanel({
           {t.agent.applyComments}
         </ContextChip>
       )}
-      {planned && !running && !briefOpen && (session?.items.length ?? 0) > 0 && (
+      {planned && !running && !formOpen && (session?.items.length ?? 0) > 0 && (
         <ContextChip icon={<Telescope />} title={PATCH_HINT} onClick={() => setBriefOpen(true)}>
           Patch the plan
         </ContextChip>
@@ -307,6 +323,11 @@ export function AgentPanel({
             <Button size="xs" variant="ghost" onClick={() => setView('chat')}>
               <ChevronLeft className="size-3.5" />
               {t.agent.sessions}
+            </Button>
+          ) : formOpen && !loading ? (
+            <Button size="xs" variant="ghost" onClick={showChat}>
+              <ChevronLeft className="size-3.5" />
+              Chat
             </Button>
           ) : (
             <h2 className="truncate px-2 text-[12.5px] font-medium">
@@ -384,7 +405,7 @@ export function AgentPanel({
         />
       ) : (
         <>
-          {briefOpen ? (
+          {formOpen ? (
             <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
               {planned && slideId ? (
                 <PatchForm
@@ -392,10 +413,10 @@ export function AgentPanel({
                   providerId={provider?.id ?? null}
                   permissionMode={permissionMode}
                   onSubmit={submitPatch}
-                  onCancel={() => setBriefOpen(false)}
+                  onCancel={showChat}
                 />
               ) : (
-                <BriefForm {...briefForm} onCancel={() => setBriefOpen(false)} />
+                <BriefForm {...briefForm} onCancel={showChat} />
               )}
             </div>
           ) : session && session.items.length > 0 ? (
@@ -416,42 +437,44 @@ export function AgentPanel({
               onTheme={() => send(CREATE_THEME_PROMPT, { fresh: true })}
               onEdit={() => textareaRef.current?.focus()}
               onBrief={() => setBriefOpen(true)}
-              planned={planned}
+              planned={planned === true}
             />
           )}
-          <Composer
-            value={draft}
-            onChange={setDraft}
-            onSend={() => send(draft)}
-            onStop={() =>
-              session &&
-              stopSession(session.id).catch((err) => {
-                toast.error(err instanceof Error ? err.message : String(err));
-              })
-            }
-            running={Boolean(running)}
-            busy={sending}
-            placeholder={
-              isNewDeck
-                ? t.agent.newDeckPlaceholder
-                : format(t.agent.composerPlaceholder, { provider: providerName })
-            }
-            context={chips}
-            controls={
-              <>
-                <ModelMenu
-                  status={status}
-                  providerId={provider?.id ?? null}
-                  model={model}
-                  effort={effort}
-                  modelChoices={modelChoices}
-                  onManage={() => setManage(true)}
-                />
-                <PermissionMenu mode={permissionMode} providerId={provider?.id ?? null} />
-              </>
-            }
-            textareaRef={textareaRef}
-          />
+          {!formOpen && (
+            <Composer
+              value={draft}
+              onChange={setDraft}
+              onSend={() => send(draft)}
+              onStop={() =>
+                session &&
+                stopSession(session.id).catch((err) => {
+                  toast.error(err instanceof Error ? err.message : String(err));
+                })
+              }
+              running={Boolean(running)}
+              busy={sending}
+              placeholder={
+                isNewDeck
+                  ? t.agent.newDeckPlaceholder
+                  : format(t.agent.composerPlaceholder, { provider: providerName })
+              }
+              context={chips}
+              controls={
+                <>
+                  <ModelMenu
+                    status={status}
+                    providerId={provider?.id ?? null}
+                    model={model}
+                    effort={effort}
+                    modelChoices={modelChoices}
+                    onManage={() => setManage(true)}
+                  />
+                  <PermissionMenu mode={permissionMode} providerId={provider?.id ?? null} />
+                </>
+              }
+              textareaRef={textareaRef}
+            />
+          )}
         </>
       )}
     </div>

@@ -159,7 +159,7 @@ function SourceRow({
             onChange({ host: e.target.value, session: '', path: '', files: [] });
           }}
         >
-          <option value={LOCAL_HOST}>Local (this Mac)</option>
+          <option value={LOCAL_HOST}>Local (this machine)</option>
           {options.map((h) => (
             <option key={h} value={h}>
               {h}
@@ -170,8 +170,8 @@ function SourceRow({
         {status && BADGE[status.state].retry && (
           <button
             type="button"
-            aria-label="Check the connection again"
-            title="Check the connection again"
+            aria-label="Run the ready check again"
+            title="Run the ready check again"
             onClick={onRetry}
             className="text-muted-foreground hover:text-foreground [&_svg]:size-3"
           >
@@ -220,7 +220,7 @@ function SourceRow({
             className={inputClass}
             value={source.path}
             onChange={(e) => onChange({ path: e.target.value, files: [] })}
-            placeholder={isLocalHost(source.host) ? '~/experiments/run-3' : '~/exp (on the server)'}
+            placeholder={isLocalHost(source.host) ? '~/experiments/run-3' : '~/exp (on the host)'}
           />
           <Button
             size="xs"
