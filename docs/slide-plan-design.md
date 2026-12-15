@@ -31,8 +31,11 @@ Required: topic, audience, report time, at least one source.
 
 A source is `Local` or a host alias read from `~/.ssh/config` (wildcards
 skipped), with a ready check (`ssh -o BatchMode=yes <alias> 'echo osd-ok $0'`, which also
-flags a host whose shell is not POSIX), a folder
+flags a host that does not run the command or whose shell is not POSIX), a folder
 browser (local `readdir` or `ssh <alias> ls` on a host), and ticked files/folders.
+
+A brief or patch is not saved while one of its hosts is not ready, and the
+dev server refuses a host that `~/.ssh/config` does not know.
 
 Saved as the header of `slides/<id>/plan/slide-plan.md`:
 
@@ -65,8 +68,8 @@ form instead. The plan's `# ` heading is a plan title; no skill writes the deck'
 Fields: what to patch (required unless the draft structure says it all), draft
 structure of the new part (the plan's current sections shown above it), the
 plan's sources (read-only) and new source rows (same rows as the brief). Submit
-appends the new sources to the plan header (`POST /__story/sources`, so their
-SSH is approved like the others) and sends `/slide-patch <what to patch>` with
+appends the new sources to the plan header and records their hosts as picked
+(`POST /__story/sources`, so their SSH is allowed like the others) and sends `/slide-patch <what to patch>` with
 the draft structure and the new sources in the current chat.
 
 Plan lock: while a chat runs a turn on a deck, its agent may be editing
@@ -152,11 +155,14 @@ slides/<id>/
 
 ## Approvals
 
-- Claude provider: `ssh`/`scp`/`rsync` whose remote host is listed in the
-  deck's `Sources:` are auto-approved (unless the mode is Supervised). The
-  sources are re-read on every command. A copy may send files only from the
+- Claude provider: `ssh`/`scp`/`rsync` are allowed without a prompt (unless
+  the mode is Supervised) when the host is listed in the deck's `Sources:`
+  and the user picked it for this deck in the brief or patch form. The picks
+  are kept in `~/.open-slide/picked-hosts.json`, outside the project, because
+  the agent can edit the plan (`story-decks/adr/0002`). Both are re-read on
+  every command. A copy may send files only from the
   deck or `.agents/skills/slide-plan/`, and fetch only into the deck's
-  `assets/` (never with `--delete`); paths are judged after following
+  `assets/` (never with `--delete`, and never when `assets/` is a link); paths are judged after following
   symlinks, so a link planted by a host cannot lead outside. `rsync -e` is
   accepted only as `ssh` with the safe options, and no ssh option may follow
   the host. Everything else follows the panel's permission mode.

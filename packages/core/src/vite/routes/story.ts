@@ -2,13 +2,17 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ViteDevServer } from 'vite';
 import {
+  type BriefSource,
   emptyBrief,
+  isFilledSource,
   isLocalHost,
   LOCAL_HOST,
   mergeBrief,
   normalizeBrief,
+  remoteHosts,
   withReadyBy,
 } from '../../agent/brief.ts';
+import { pickedHostsFile, recordPickedHosts } from '../../agent/picked-hosts.ts';
 import { addPlanSources, planFile, readPlan, writePlanBrief } from '../../agent/plan-file.ts';
 import { PLAN_LOCKED } from '../../agent/plan-lock.ts';
 import { listClaudeSessions } from '../../agent/sessions.ts';
@@ -17,6 +21,8 @@ import {
   listLocal,
   listRemote,
   listSshHosts,
+  READY_PROBE,
+  readReadyProbe,
   runSsh,
   sshFailure,
 } from '../../agent/ssh.ts';
@@ -36,21 +42,20 @@ import { type ApiContext, BodyTooLargeError, json, readBody } from './context.ts
 // POST /__story/brief { slideId, brief, sessionId? }  → { ok, file }
 // Both POSTs answer 409 while a chat other than sessionId runs a turn on the deck.
 
+async function unknownHost(sources: BriefSource[]): Promise<string | null> {
+  const hosts = remoteHosts({ sources });
+  if (!hosts.length) return null;
+  const known = new Set(await listSshHosts());
+  return hosts.find((host) => !known.has(host)) ?? null;
+}
+
 const askingSession = (value: unknown) => (typeof value === 'string' ? value : null);
 
 async function checkHost(host: string, fresh: boolean): Promise<HostCheck> {
   if (isLocalHost(host)) return { ready: true };
   if (fresh) await closeSharedSsh(host);
-  // Planning sends a host POSIX shell commands. A Windows host logs in and
-  // echoes, but leaves `$0` as it is.
   try {
-    const { stdout } = await runSsh(host, 'echo osd-ok $0');
-    if (!stdout.includes('$0')) return { ready: true };
-    return {
-      ready: false,
-      reason: 'unsupported',
-      error: 'logged in, but the host shell is not POSIX (Windows?)',
-    };
+    return readReadyProbe((await runSsh(host, READY_PROBE)).stdout);
   } catch (err) {
     const error = (err as Error).message;
     return { ready: false, reason: sshFailure(error), error };
@@ -65,6 +70,10 @@ export function registerStoryRoutes(server: ViteDevServer, ctx: ApiContext): voi
     if (!ctx.agentEnabled || !isLoopbackRequest(req)) {
       return json(res, 404, { error: 'story routes disabled' });
     }
+    // A page on another site can make the browser send a request here, so a
+    // read is checked like a write.
+    const origin = validateMutationRequest(req);
+    if (!origin.ok) return json(res, origin.status, { error: origin.error });
     res.setHeader('cache-control', 'no-store');
     try {
       if (method === 'GET' && url.pathname === '/hosts') {
@@ -133,9 +142,18 @@ export function registerStoryRoutes(server: ViteDevServer, ctx: ApiContext): voi
             return json(res, 409, { error: PLAN_LOCKED });
           }
           const brief = withReadyBy(mergeBrief(emptyBrief(), normalizeBrief(body.brief)));
+          const unknown = await unknownHost(brief.sources);
+          if (unknown) return json(res, 400, { error: `unknown SSH host: ${unknown}` });
           const file = planFile(deckDir);
           recordWrite(file);
           await writePlanBrief(deckDir, brief);
+          await recordPickedHosts({
+            file: pickedHostsFile(),
+            projectRoot: ctx.userCwd,
+            slideId,
+            hosts: remoteHosts(brief),
+            keep: false,
+          });
           return json(res, 200, { ok: true, file: path.relative(ctx.userCwd, file) });
         }
       }
@@ -154,11 +172,20 @@ export function registerStoryRoutes(server: ViteDevServer, ctx: ApiContext): voi
           return json(res, 409, { error: PLAN_LOCKED });
         }
         const sources = normalizeBrief({ sources: body.sources }).sources ?? [];
+        const unknown = await unknownHost(sources);
+        if (unknown) return json(res, 400, { error: `unknown SSH host: ${unknown}` });
         const deckDir = path.join(ctx.slidesRoot, slideId);
         recordWrite(planFile(deckDir));
         if (!(await addPlanSources(deckDir, sources))) {
           return json(res, 404, { error: 'this deck has no plan' });
         }
+        await recordPickedHosts({
+          file: pickedHostsFile(),
+          projectRoot: ctx.userCwd,
+          slideId,
+          hosts: remoteHosts({ sources: sources.filter(isFilledSource) }),
+          keep: true,
+        });
         return json(res, 200, { ok: true });
       }
 

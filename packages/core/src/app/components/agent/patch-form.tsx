@@ -30,6 +30,7 @@ export function PatchForm({
   const [showMissing, setShowMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notReady, setNotReady] = useState<string[]>([]);
 
   useEffect(() => {
     let live = true;
@@ -49,6 +50,12 @@ export function PatchForm({
   const submit = async () => {
     if (missing) {
       setShowMissing(true);
+      return;
+    }
+    if (notReady.length) {
+      setError(
+        `${notReady.join(', ')} ${notReady.length > 1 ? 'are' : 'is'} not ready. Do what its source row says and check again, or remove the source.`,
+      );
       return;
     }
     setBusy(true);
@@ -104,7 +111,7 @@ export function PatchForm({
               ))}
             </ul>
           )}
-          <SourceList sources={sources} onChange={setSources} removeLast />
+          <SourceList sources={sources} onChange={setSources} onNotReady={setNotReady} removeLast />
         </Field>
       </div>
 

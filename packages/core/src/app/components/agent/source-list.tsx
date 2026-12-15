@@ -19,10 +19,12 @@ const LOCAL_STATUS: HostStatus = { state: 'ready' };
 export function SourceList({
   sources,
   onChange,
+  onNotReady,
   removeLast = false,
 }: {
   sources: BriefSource[];
   onChange: (sources: BriefSource[]) => void;
+  onNotReady: (hosts: string[]) => void;
   removeLast?: boolean;
 }) {
   const [hosts, setHosts] = useState<string[]>([]);
@@ -55,6 +57,11 @@ export function SourceList({
   useEffect(() => {
     for (const host of remote) if (!hostStatus[host]) runCheck(host, false);
   }, [remote, hostStatus]);
+
+  const notReady = remote.filter((host) => hostStatus[host]?.state !== 'ready').join('\n');
+  useEffect(() => {
+    onNotReady(notReady ? notReady.split('\n') : []);
+  }, [notReady, onNotReady]);
 
   return (
     <div className="flex flex-col gap-2">

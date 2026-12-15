@@ -6,6 +6,7 @@ import {
   listSshHosts,
   parseListing,
   parseSshHosts,
+  readReadyProbe,
   remotePath,
   shellQuote,
   sshFailure,
@@ -80,5 +81,21 @@ describe('ssh failure', () => {
     expect(sshFailure('ssh: Could not resolve hostname gpu: nodename nor servname provided')).toBe(
       'unreachable',
     );
+  });
+});
+
+describe('readReadyProbe', () => {
+  it('is ready when the host logs in with a POSIX shell, with nothing else installed', () => {
+    expect(readReadyProbe('osd-ok bash\n')).toEqual({ ready: true });
+    expect(readReadyProbe('osd-ok -zsh\n')).toEqual({ ready: true });
+  });
+
+  it('refuses a host that logs in but prints nothing, or something else', () => {
+    expect(readReadyProbe('').reason).toBe('unsupported');
+    expect(readReadyProbe('This account is currently not available.\n').ready).toBe(false);
+  });
+
+  it('refuses a shell that does not expand $0', () => {
+    expect(readReadyProbe('osd-ok $0\r\n').reason).toBe('unsupported');
   });
 });

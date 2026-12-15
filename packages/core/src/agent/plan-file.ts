@@ -46,8 +46,6 @@ export async function readPlan(
   return text === null ? null : { brief: parseBriefHeader(text), sections: planSections(text) };
 }
 
-// Sources join the header before the patch runs: host trust reads the
-// header's Sources, so the agent's ssh to a new host is allowed like the rest.
 export async function addPlanSources(deckDir: string, sources: BriefSource[]): Promise<boolean> {
   const brief = await readPlanBrief(deckDir);
   if (!brief) return false;
@@ -67,19 +65,31 @@ export async function writePlanBrief(deckDir: string, brief: StoryBrief): Promis
   await fs.writeFile(file, writeBriefIntoPlan({ ...brief, planId }, existing));
 }
 
-export async function remoteTrustForDeck(
-  cwd: string,
-  deckDir: string,
-): Promise<RemoteTrust | null> {
-  const brief = await readPlanBrief(deckDir);
+async function isLink(target: string): Promise<boolean> {
+  return (await fs.lstat(target).catch(() => null))?.isSymbolicLink() ?? false;
+}
+
+// A host is trusted when the plan names it, the user picked it in a form, and
+// the SSH config knows it. The agent edits the plan, so the plan alone cannot
+// grant trust.
+export async function remoteTrustForDeck(opts: {
+  cwd: string;
+  deckDir: string;
+  pickedHosts: Iterable<string>;
+  knownHosts?: Iterable<string>;
+}): Promise<RemoteTrust | null> {
+  const brief = await readPlanBrief(opts.deckDir);
   if (!brief) return null;
-  const known = new Set(await listSshHosts());
-  const hosts = remoteHosts(brief).filter((h) => known.has(h));
+  const known = new Set(opts.knownHosts ?? (await listSshHosts()));
+  const picked = new Set(opts.pickedHosts);
+  const hosts = remoteHosts(brief).filter((h) => known.has(h) && picked.has(h));
   if (!hosts.length) return null;
+  const assets = path.join(opts.deckDir, 'assets');
   return {
-    cwd,
+    cwd: opts.cwd,
     hosts,
-    readRoots: [deckDir, path.join(cwd, AGENTS_SKILLS_DIR, 'slide-plan')],
-    writeRoot: path.join(deckDir, 'assets'),
+    readRoots: [opts.deckDir, path.join(opts.cwd, AGENTS_SKILLS_DIR, 'slide-plan')],
+    // An assets folder that is a link would send fetched files somewhere else.
+    writeRoot: (await isLink(assets)) ? null : assets,
   };
 }

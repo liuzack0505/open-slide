@@ -44,6 +44,7 @@ export function BriefForm({
   const [showMissing, setShowMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notReady, setNotReady] = useState<string[]>([]);
 
   const remote = useMemo(() => remoteHosts({ sources: brief.sources }), [brief.sources]);
 
@@ -71,6 +72,12 @@ export function BriefForm({
   const submit = async () => {
     if (missing.length) {
       setShowMissing(true);
+      return;
+    }
+    if (notReady.length) {
+      setError(
+        `${notReady.join(', ')} ${notReady.length > 1 ? 'are' : 'is'} not ready. Do what its source row says and check again, or remove the source.`,
+      );
       return;
     }
     setBusy(true);
@@ -157,7 +164,11 @@ export function BriefForm({
         </Field>
 
         <Field label="Sources" required invalid={flag('sources')}>
-          <SourceList sources={brief.sources} onChange={(next) => set('sources', next)} />
+          <SourceList
+            sources={brief.sources}
+            onChange={(next) => set('sources', next)}
+            onNotReady={setNotReady}
+          />
         </Field>
 
         <Field label="Previous decks">

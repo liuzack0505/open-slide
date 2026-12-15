@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fg from 'fast-glob';
 import { SHARED_CONTROL_PATH } from './remote-trust.ts';
-import type { FolderEntry, FolderListing, HostFailure } from './types.ts';
+import type { FolderEntry, FolderListing, HostCheck, HostFailure } from './types.ts';
 
 const CONNECT_TIMEOUT_S = 15;
 // Above the connect timeout, so a slow first login fails with ssh's own message.
@@ -97,6 +97,27 @@ export function sshFailure(message: string): HostFailure {
   if (/Host key verification failed/i.test(message)) return 'host-key';
   if (/Permission denied \(/i.test(message)) return 'login';
   return 'unreachable';
+}
+
+// Planning sends a host POSIX shell commands. A Windows host logs in and
+// echoes, but leaves `$0` as it is.
+const READY_MARK = 'osd-ok';
+export const READY_PROBE = `echo ${READY_MARK} $0`;
+
+export function readReadyProbe(stdout: string): HostCheck {
+  if (!stdout.includes(READY_MARK)) {
+    return {
+      ready: false,
+      reason: 'unsupported',
+      error: 'logged in, but the host did not run the test command',
+    };
+  }
+  if (!stdout.includes('$0')) return { ready: true };
+  return {
+    ready: false,
+    reason: 'unsupported',
+    error: 'logged in, but the host shell is not POSIX (Windows?)',
+  };
 }
 
 function sshControl(host: string, op: 'exit' | 'check'): Promise<boolean> {

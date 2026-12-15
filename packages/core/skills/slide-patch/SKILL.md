@@ -32,7 +32,7 @@ Read `plan/slide-plan.md`, `plan/manifest.csv`, `plan/build.json` and `plan/patc
 
 Dividing a slide because it must say more is content: two slides with their own titles. Dividing a slide that looks crowded is look.
 
-New sources: when the request names a folder or host that is not in the header's `Sources:`, add it to the list (host `local` or an alias from `~/.ssh/config`).
+New sources: when the request names a folder or host that is not in the header's `Sources:`, add it to the list (host `local` or an alias from `~/.ssh/config`). open-slide trusts only the hosts the user picked in the brief or patch form, so every command to a host you add yourself waits for the user to allow it. Say so once, and that adding the host in the patch form removes the waits.
 
 ## 3. Plan the change
 

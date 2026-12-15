@@ -3,8 +3,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { emptyBrief } from './brief.ts';
-import { addPlanSources, newPlanId, planFile, readPlan, writePlanBrief } from './plan-file.ts';
+import {
+  addPlanSources,
+  newPlanId,
+  planFile,
+  readPlan,
+  remoteTrustForDeck,
+  writePlanBrief,
+} from './plan-file.ts';
 import { slidePatchPrompt } from './prompt.ts';
+import { isTrustedRemoteCommand } from './remote-trust.ts';
 
 let deck = '';
 afterEach(async () => {
@@ -87,5 +95,53 @@ describe('plan id', () => {
     const text = await fs.readFile(planFile(deck), 'utf8');
     expect(text).toContain(`Plan id: ${first}\n`);
     expect(text).toContain('Topic: Poses');
+  });
+});
+
+describe('remoteTrustForDeck', () => {
+  const knownHosts = ['lab-gpu', 'DSX'];
+  const header = (sources: string[]) =>
+    `# Plan\n\nTopic: t\nSources:\n${sources.map((x) => `- ${x}`).join('\n')}\n`;
+
+  async function deckWith(sources: string[]): Promise<string> {
+    // realpath: trust compares paths after following links, and the temp
+    // folder is itself a link on macOS.
+    deck = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'osd-deck-')));
+    await fs.mkdir(path.join(deck, 'plan'), { recursive: true });
+    await fs.mkdir(path.join(deck, 'assets'));
+    await fs.writeFile(planFile(deck), header(sources));
+    return deck;
+  }
+  const trust = (pickedHosts: string[]) =>
+    remoteTrustForDeck({ cwd: path.dirname(deck), deckDir: deck, pickedHosts, knownHosts });
+
+  it('trusts a host that the plan names and the user picked', async () => {
+    await deckWith(['lab-gpu:~/exp', 'local:~/data']);
+    expect((await trust(['lab-gpu']))?.hosts).toEqual(['lab-gpu']);
+  });
+
+  it('does not trust a host that only the plan names', async () => {
+    await deckWith(['lab-gpu:~/exp', 'DSX:~/runs']);
+    expect((await trust(['lab-gpu']))?.hosts).toEqual(['lab-gpu']);
+    expect(await trust([])).toBeNull();
+  });
+
+  it('does not trust a picked host that the plan dropped or the SSH config lacks', async () => {
+    await deckWith(['local:~/data', 'gone-host:~/x']);
+    expect(await trust(['lab-gpu', 'gone-host'])).toBeNull();
+  });
+
+  it('allows no fetch when the assets folder is a link', async () => {
+    await deckWith(['lab-gpu:~/exp']);
+    const fetch = `scp lab-gpu:~/slideplan-out/p/p-1.zip ${path.join(deck, 'assets')}/`;
+    expect(isTrustedRemoteCommand(fetch, await trust(['lab-gpu']))).toBe(true);
+
+    const elsewhere = await fs.mkdtemp(path.join(os.tmpdir(), 'osd-elsewhere-'));
+    await fs.rm(path.join(deck, 'assets'), { recursive: true });
+    await fs.symlink(elsewhere, path.join(deck, 'assets'));
+    const linked = await trust(['lab-gpu']);
+    expect(isTrustedRemoteCommand(fetch, linked)).toBe(false);
+    expect(isTrustedRemoteCommand('ssh lab-gpu true', linked)).toBe(true);
+    await fs.rm(elsewhere, { recursive: true, force: true });
   });
 });

@@ -5,7 +5,7 @@ export type RemoteTrust = {
   cwd: string;
   hosts: string[];
   readRoots: string[];
-  writeRoot: string;
+  writeRoot: string | null;
 };
 
 type Word = { text: string; quoted: boolean };
@@ -276,9 +276,8 @@ function trustedCopy(tool: 'scp' | 'rsync', args: string[], trust: RemoteTrust):
     }
     // Fetched files land only in the deck's assets, so a fetch cannot overwrite
     // configs or code elsewhere in the workspace.
-    if (!localOk(operand, isDestination ? [trust.writeRoot] : trust.readRoots, trust.cwd)) {
-      return false;
-    }
+    const roots = isDestination ? (trust.writeRoot ? [trust.writeRoot] : []) : trust.readRoots;
+    if (!localOk(operand, roots, trust.cwd)) return false;
     if (isDestination && deletes) return false;
   }
   return remote > 0;

@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ViteDevServer } from 'vite';
+import { movePickedHosts, pickedHostsFile, readPickedHosts } from '../../agent/picked-hosts.ts';
 import { readPlanBrief, remoteTrustForDeck } from '../../agent/plan-file.ts';
 import { PLAN_LOCKED, startsPlanCommand } from '../../agent/plan-lock.ts';
 import { extractDeckSlug, stripDeckSlug } from '../../agent/prompt.ts';
@@ -158,6 +159,7 @@ async function moveDeck(
   for (const s of store.list()) {
     if (s.slideId === slideId) store.patch(s.id, { slideId: renamed.slideId });
   }
+  await movePickedHosts(pickedHostsFile(), ctx.userCwd, slideId, renamed.slideId).catch(() => {});
   invalidateSlidesModule(server);
   broadcast({ type: 'slide-renamed', from: slideId, to: renamed.slideId });
   return renamed.slideId;
@@ -210,7 +212,12 @@ export function registerAgentRoutes(server: ViteDevServer, ctx: ApiContext): () 
     providers,
     onTurnEnd: (turn) =>
       renamePlaceholderDeck(server, ctx, store, broadcast, () => closed !== null, turn),
-    remoteTrust: (slideId) => remoteTrustForDeck(ctx.userCwd, path.join(ctx.slidesRoot, slideId)),
+    remoteTrust: async (slideId) =>
+      remoteTrustForDeck({
+        cwd: ctx.userCwd,
+        deckDir: path.join(ctx.slidesRoot, slideId),
+        pickedHosts: await readPickedHosts(pickedHostsFile(), ctx.userCwd, slideId),
+      }),
   });
 
   store.subscribe(broadcast);

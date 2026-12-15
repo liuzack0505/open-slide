@@ -32,7 +32,7 @@ Work on them with your own tools.
 
 ## Host sources
 
-**Commands open-slide allows.** Only the deck's own hosts are trusted for `ssh`, `scp` and `rsync`. Write each command plainly so it runs without asking the user: one command, with no `;`, `&&` or pipe outside the quoted host command (inside the quotes, anything); files sent only from `slides/<id>/` or `.agents/skills/slide-plan/`; files fetched only into `slides/<id>/assets/`, one file at a time. Any other command waits for the user to allow it.
+**Commands open-slide allows.** Only the hosts the user picked for this deck, in the brief or patch form, are trusted for `ssh`, `scp` and `rsync`; a host that only you wrote into `Sources:` is not. Write each command plainly so it runs without asking the user: one command, with no `;`, `&&` or pipe outside the quoted host command (inside the quotes, anything); files sent only from `slides/<id>/` or `.agents/skills/slide-plan/`; files fetched only into `slides/<id>/assets/`, one file at a time. Any other command waits for the user to allow it.
 
 **Shared connection.** A login to a host can take several seconds. Give every `ssh` and `scp` to a host exactly these options, as the commands below do: `-o ControlMaster=auto -o ControlPath=~/.ssh/osd-%C -o ControlPersist=10m`. The first call logs in and leaves a connection open for 10 minutes; every later call (and the brief form's folder browser) reuses it in a fraction of a second. Write the options out in full; a different `ControlPath` is not trusted. Below, `<ssh>` and `<scp>` stand for `ssh` and `scp` with these three options.
 
