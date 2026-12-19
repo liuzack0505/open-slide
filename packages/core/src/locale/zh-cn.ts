@@ -204,6 +204,8 @@ export const zhCN: Locale = {
     shortcutBlack: '黑屏',
     shortcutWhite: '白屏',
     shortcutLaser: '激光笔',
+    shortcutZoom: '放大、缩小、切换缩放',
+    shortcutPan: '移动放大的页面',
     shortcutPresenter: '打开演讲者视图',
     shortcutToggleHelp: '切换此帮助',
     shortcutCloseExit: '关闭遮罩 / 退出',

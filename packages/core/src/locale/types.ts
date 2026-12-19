@@ -214,6 +214,8 @@ export type Locale = {
     shortcutBlack: string;
     shortcutWhite: string;
     shortcutLaser: string;
+    shortcutZoom: string;
+    shortcutPan: string;
     shortcutPresenter: string;
     shortcutToggleHelp: string;
     shortcutCloseExit: string;

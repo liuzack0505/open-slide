@@ -204,6 +204,8 @@ export const zhTW: Locale = {
     shortcutBlack: '黑屏',
     shortcutWhite: '白屏',
     shortcutLaser: '雷射筆',
+    shortcutZoom: '放大、縮小、切換縮放',
+    shortcutPan: '移動放大的頁面',
     shortcutPresenter: '開啟主講人檢視',
     shortcutToggleHelp: '切換此說明',
     shortcutCloseExit: '關閉覆蓋 / 離開',

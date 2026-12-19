@@ -130,4 +130,63 @@ test.describe('present mode', () => {
     await expect(page).toHaveURL(/[?&]p=2/);
     await expect(page.getByText('02 / 03')).toBeVisible();
   });
+
+  test('zooms into the page, pans by drag, and leaves the zoom before the page', async ({
+    page,
+  }) => {
+    await openSlide(page, 'alpha');
+    await enterPlayMode(page);
+    const zoom = page.locator('[data-osd-zoom]');
+    const size = page.viewportSize() ?? { width: 1280, height: 720 };
+    const cx = size.width / 2;
+    const cy = size.height / 2;
+
+    await page.mouse.move(cx, cy);
+    await page.keyboard.press('z');
+    await expect(zoom).toHaveAttribute('data-osd-zoom', '2.000');
+    await page.keyboard.press('+');
+    await expect(zoom).toHaveAttribute('data-osd-zoom', '3.000');
+
+    const before = await zoom.evaluate((el) => (el as HTMLElement).style.transform);
+    await page.mouse.down();
+    await page.mouse.move(cx - 120, cy - 60, { steps: 4 });
+    await page.mouse.up();
+    await expect
+      .poll(() => zoom.evaluate((el) => (el as HTMLElement).style.transform))
+      .not.toBe(before);
+
+    await page.mouse.wheel(0, 400);
+    await page.mouse.click(size.width - 20, cy);
+    await expect(zoom).toHaveCount(1);
+    await expect(page).not.toHaveURL(/[?&]p=2/);
+
+    await page.keyboard.press('Escape');
+    await expect(zoom).toHaveCount(0);
+    await expect(editorCanvas(page)).toBeHidden();
+
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, -120);
+    await page.keyboard.up('Control');
+    await expect(zoom).toHaveCount(1);
+
+    await page.keyboard.press('ArrowRight');
+    await expect(page).toHaveURL(/[?&]p=2/);
+    await expect(zoom).toHaveCount(0);
+
+    await page.keyboard.press('Escape');
+    await expect(editorCanvas(page)).toBeVisible();
+  });
+
+  test('a zoom stays while the steps of its page are revealed', async ({ page }) => {
+    await openSlide(page, 'steps');
+    await enterPlayMode(page);
+    await page.keyboard.press('ArrowRight');
+    await expect(page).toHaveURL(/[?&]p=2/);
+    await expect(page.locator('[data-osd-step="pending"]')).toHaveCount(2);
+
+    await page.keyboard.press('z');
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('[data-osd-step="revealed"]')).toHaveCount(1);
+    await expect(page.locator('[data-osd-zoom]')).toHaveCount(1);
+  });
 });

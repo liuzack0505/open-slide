@@ -190,4 +190,30 @@ test.describe('presenter view', () => {
       'true',
     );
   });
+
+  test('a zoom made in either window shows in both', async ({ page, context }) => {
+    await openSlide(page, 'alpha');
+    await enterPlayMode(page);
+    const popupPromise = context.waitForEvent('page');
+    await page.keyboard.press('p');
+    const popup = await popupPromise;
+    await expect(counter(popup)).toHaveAttribute('placeholder', '01', { timeout: 30_000 });
+
+    await popup.keyboard.press('z');
+    await expect(popup.locator('[data-osd-zoom]')).toHaveAttribute('data-osd-zoom', '2.000');
+    await expect(page.locator('[data-osd-zoom]')).toHaveAttribute('data-osd-zoom', '2.000');
+
+    await page.keyboard.press('+');
+    await expect(popup.locator('[data-osd-zoom]')).toHaveAttribute('data-osd-zoom', '3.000');
+
+    await popup.keyboard.press('ArrowRight');
+    await expect(page).toHaveURL(/[?&]p=2/);
+    await expect(page.locator('[data-osd-zoom]')).toHaveCount(0);
+    await expect(popup.locator('[data-osd-zoom]')).toHaveCount(0);
+
+    await page.keyboard.press('z');
+    await expect(popup.locator('[data-osd-zoom]')).toHaveCount(1);
+    await popup.keyboard.press('Escape');
+    await expect(page.locator('[data-osd-zoom]')).toHaveCount(0);
+  });
 });

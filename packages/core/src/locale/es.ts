@@ -206,6 +206,8 @@ export const es: Locale = {
     shortcutBlack: 'Pantalla negra',
     shortcutWhite: 'Pantalla blanca',
     shortcutLaser: 'Puntero láser',
+    shortcutZoom: 'Acercar, alejar, alternar zoom',
+    shortcutPan: 'Mover la página ampliada',
     shortcutPresenter: 'Abrir vista del presentador',
     shortcutToggleHelp: 'Mostrar/ocultar esta ayuda',
     shortcutCloseExit: 'Cerrar panel / salir',

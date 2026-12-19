@@ -32,6 +32,9 @@ import {
   usePresenterChannel,
 } from './present/use-presenter-channel';
 import { useTouchSwipe } from './present/use-touch-swipe';
+import { useZoomInput } from './present/use-zoom-input';
+import { clampZoom, isZoomed, NO_ZOOM, type Zoom, zoomForKey } from './present/zoom';
+import { ZoomLayer } from './present/zoom-layer';
 import { SlideCanvas } from './slide-canvas';
 import { SlideTransitionLayer } from './slide-transition-layer';
 
@@ -112,6 +115,21 @@ export function Player({
         : foldPageTime(pageTimes, timedPage.index, now),
     );
   }
+  const [zoomView, setZoomView] = useState({ zoom: NO_ZOOM, glide: false });
+  const zoom = zoomView.zoom;
+  const zoomed = isZoomed(zoom);
+  const applyZoom = useCallback((next: Zoom, glide: boolean) => {
+    setZoomView({ zoom: clampZoom(next), glide });
+  }, []);
+  // A zoom belongs to the page it was made on. Dropped during render, with no
+  // glide, so the page transition never starts from a zoomed frame.
+  const [zoomedPage, setZoomedPage] = useState({ slideId, index });
+  if (zoomedPage.slideId !== slideId || zoomedPage.index !== index) {
+    setZoomedPage({ slideId, index });
+    if (zoomed) setZoomView({ zoom: NO_ZOOM, glide: false });
+  }
+  const zoomLayerRef = useRef<HTMLDivElement | null>(null);
+  const cursorHiddenRef = useRef(false);
   const [windowed, setWindowed] = useState(!fullscreen);
   // Mirror windowed into a ref so the fullscreenchange listener can read the
   // latest value without re-binding — exits from window mode must not call
@@ -246,9 +264,21 @@ export function Player({
     return () => window.clearTimeout(id);
   }, [controls, isMobile, mobileChromeDeadline, mobileChromeVisible, overlayActive]);
 
+  useEffect(() => {
+    if (overviewOpen) setZoomView({ zoom: NO_ZOOM, glide: false });
+  }, [overviewOpen]);
+
+  const zoomCursorRef = useZoomInput({
+    areaRef: rootRef,
+    layerRef: zoomLayerRef,
+    zoom,
+    enabled: !overlayActive,
+    onZoom: (next) => applyZoom(next, false),
+  });
+
   useClickPageNavigation({
     ref: rootRef,
-    enabled: !overlayActive,
+    enabled: !overlayActive && !zoomed,
     canPrev: canPrev || controls,
     canNext: canNext || controls,
     onPrev: goPrev,
@@ -258,7 +288,7 @@ export function Player({
 
   useWheelPageNavigation({
     ref: rootRef,
-    enabled: !overlayActive,
+    enabled: !overlayActive && !zoomed,
     canPrev,
     canNext,
     onPrev: goPrev,
@@ -267,7 +297,7 @@ export function Player({
 
   useTouchSwipe({
     ref: rootRef,
-    enabled: controls && !overlayActive,
+    enabled: controls && !overlayActive && !zoomed,
     onPrev: goPrev,
     onNext: goNext,
   });
@@ -331,8 +361,10 @@ export function Player({
       stepIndex: stepAggregate.revealed,
       stepCount: stepAggregate.stepCount,
       pageTimes,
+      zoom,
+      zoomGlide: zoomView.glide,
     }),
-    [index, pages.length, blackout, startedAt, stepAggregate, pageTimes],
+    [index, pages.length, blackout, startedAt, stepAggregate, pageTimes, zoom, zoomView.glide],
   );
   const presenterStateRef = useRef(presenterState);
   presenterStateRef.current = presenterState;
@@ -349,13 +381,15 @@ export function Player({
         const now = Date.now();
         setStartedAt(now);
         setPageTimes(createPageTimes(now));
+      } else if (msg.type === 'zoom') {
+        applyZoom(msg.zoom, msg.glide);
       } else if (msg.type === 'request-state') {
         send({ type: 'state', state: presenterStateRef.current });
       } else if (msg.type === 'switch-slide') {
         if (msg.slideId !== slideId) onSwitchSlide?.(msg.slideId);
       }
     },
-    [goNext, goPrev, handleIndexChange, pages.length, slideId, onSwitchSlide],
+    [goNext, goPrev, handleIndexChange, pages.length, slideId, onSwitchSlide, applyZoom],
   );
 
   const channel = usePresenterChannel(slideId ?? '__none__', (msg) => {
@@ -387,13 +421,20 @@ export function Player({
         return;
       }
 
-      // Esc → close blackout if any, otherwise exit fullscreen.
+      // Esc → close blackout if any, then undo a zoom, otherwise exit.
+      if (e.key === 'Escape' && controls && blackout) {
+        e.preventDefault();
+        setBlackout(null);
+        return;
+      }
+      const at = cursorHiddenRef.current ? undefined : (zoomCursorRef.current ?? undefined);
+      const nextZoom = zoomForKey(e, zoom, at);
+      if (nextZoom) {
+        e.preventDefault();
+        applyZoom(nextZoom, true);
+        return;
+      }
       if (e.key === 'Escape') {
-        if (controls && blackout) {
-          e.preventDefault();
-          setBlackout(null);
-          return;
-        }
         if (allowExit) requestExit();
         return;
       }
@@ -468,6 +509,9 @@ export function Player({
     handleIndexChange,
     pages.length,
     slideId,
+    zoom,
+    applyZoom,
+    zoomCursorRef,
   ]);
 
   // The control bar + progress strip only surface when the pointer is in
@@ -491,31 +535,35 @@ export function Player({
     controls &&
     !isMobile &&
     (laser || keyboardDriven || (idle && !overlayActive && !pointerNearBottom));
+  cursorHiddenRef.current = hideCursor;
 
   return (
     <div
       ref={setRoot}
       className={cn(
         'fixed inset-0 flex items-center justify-center overflow-hidden bg-black',
-        controls && 'select-none',
-        controls && (hideCursor ? 'cursor-none' : 'cursor-default'),
+        (controls || zoomed) && 'select-none',
+        controls && (hideCursor ? 'cursor-none' : zoomed ? 'cursor-grab' : 'cursor-default'),
+        !controls && zoomed && 'cursor-grab',
       )}
     >
       <div ref={nudgeRef} className="h-full w-full">
         <SlideCanvas flat design={design}>
           {/* Keyed per deck so a presenter-driven deck switch cuts instead of
             animating a transition between two unrelated decks. */}
-          <SlideTransitionLayer
-            key={slideId}
-            pages={pages}
-            index={index}
-            total={pages.length}
-            moduleTransition={transition}
-            disabled={prefersReducedMotion}
-            stepControllerRef={stepControllerRef}
-            entryDirection={entryDirection}
-            onStepAggregateChange={handleAggregateChange}
-          />
+          <ZoomLayer ref={zoomLayerRef} zoom={zoom} glide={zoomView.glide}>
+            <SlideTransitionLayer
+              key={slideId}
+              pages={pages}
+              index={index}
+              total={pages.length}
+              moduleTransition={transition}
+              disabled={prefersReducedMotion}
+              stepControllerRef={stepControllerRef}
+              entryDirection={entryDirection}
+              onStepAggregateChange={handleAggregateChange}
+            />
+          </ZoomLayer>
         </SlideCanvas>
       </div>
 

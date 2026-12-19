@@ -205,6 +205,8 @@ export const en: Locale = {
     shortcutBlack: 'Black screen',
     shortcutWhite: 'White screen',
     shortcutLaser: 'Laser pointer',
+    shortcutZoom: 'Zoom in, zoom out, toggle zoom',
+    shortcutPan: 'Move the zoomed page',
     shortcutPresenter: 'Open Presenter View',
     shortcutToggleHelp: 'Toggle this help',
     shortcutCloseExit: 'Close overlay / exit',

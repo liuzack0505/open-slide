@@ -205,6 +205,8 @@ export const ja: Locale = {
     shortcutBlack: '黒い画面',
     shortcutWhite: '白い画面',
     shortcutLaser: 'レーザーポインタ',
+    shortcutZoom: '拡大、縮小、ズーム切替',
+    shortcutPan: '拡大したページを移動',
     shortcutPresenter: '発表者ビューを開く',
     shortcutToggleHelp: 'このヘルプの表示切替',
     shortcutCloseExit: 'オーバーレイを閉じる / 終了',
