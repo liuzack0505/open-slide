@@ -22,8 +22,9 @@ const TEXT_BY_LABEL = new Map(
 );
 const KNOWN_KEYS = new Set<string>([
   ...TEXT_BY_LABEL.keys(),
-  ...[PLAN_ID, REVIEW, STRUCTURE, SOURCES].map((k) => k.toLowerCase()),
+  ...[PLAN_ID, STRUCTURE, SOURCES].map((k) => k.toLowerCase()),
 ]);
+const REVIEW_WAITING_RE = /^waiting(?:\s+\(patch (\d+)\))?$/i;
 
 const INDENTED_RE = /^\s{2,}\S/;
 const SOURCE_RE = /^-\s+([^:\s]+):(.*?)(?:\s+—\s+(.*))?$/;
@@ -39,6 +40,20 @@ function splitPlan(markdown: string): { header: string; body: string } {
   const match = /^## /m.exec(markdown);
   if (!match) return { header: markdown, body: '' };
   return { header: markdown.slice(0, match.index), body: markdown.slice(match.index) };
+}
+
+export type PlanReview = { patch: number | null };
+
+// The skills write `Review: waiting` when planning stops for the user, and
+// `Review: waiting (patch <n>)` when a patch does.
+export function parsePlanReview(markdown: string): PlanReview | null {
+  for (const line of splitPlan(markdown).header.split(/\r?\n/)) {
+    const kv = keyLine(line);
+    if (kv?.key !== REVIEW.toLowerCase()) continue;
+    const m = REVIEW_WAITING_RE.exec(kv.value);
+    if (m) return { patch: m[1] ? Number(m[1]) : null };
+  }
+  return null;
 }
 
 function parseSourceLine(line: string): BriefSource | null {
@@ -90,8 +105,6 @@ export function parseBriefHeader(markdown: string): StoryBrief {
       brief[text.key] = text.blank === 'none' && kv.value === 'none' ? '' : kv.value;
     } else if (kv.key === PLAN_ID.toLowerCase()) {
       brief.planId = kv.value;
-    } else if (kv.key === REVIEW.toLowerCase()) {
-      brief.review = /^(on|yes|true)$/i.test(kv.value);
     } else if (kv.key === STRUCTURE.toLowerCase()) {
       if (kv.value) structure.push(kv.value);
       block = 'structure';
@@ -132,6 +145,8 @@ function keptHeaderLines(header: string): string[] {
       inOwnedBlock = true;
       continue;
     }
+    // `Review: on` and `Review: off` are a choice the brief no longer has.
+    if (kv?.key === REVIEW.toLowerCase() && !REVIEW_WAITING_RE.test(kv.value)) continue;
     if (line.trim()) kept.push(line);
   }
   return kept;
@@ -145,7 +160,6 @@ export function serializeBriefHeader(brief: StoryBrief, previousHeader = ''): st
     const text = textLine(line, brief);
     if (text !== null) out.push(text);
   }
-  out.push(`${REVIEW}: ${brief.review ? 'on' : 'off'}`);
   const structure = brief.structure.trim();
   if (structure) {
     out.push(`${STRUCTURE}:`);

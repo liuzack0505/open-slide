@@ -6,7 +6,7 @@ argument-hint: "<what to change>"
 
 # slide-patch
 
-A deck was planned by `slide-plan` and built by `slide-plan-build`. Now the user wants its **content** changed. You change the plan, gather what the change needs from the deck's sources, write the change as a patch, and let `slide-plan-build` apply it to the pages — surgically, so the user's look changes elsewhere survive.
+A deck was planned by `slide-plan` and built by `slide-plan-build`. Now the user wants its **content** changed. You change the plan, write the change as a patch, gather what the change needs from the deck's sources, and let `slide-plan-build` apply it to the pages — surgically, so the user's look changes elsewhere survive.
 
 Read first:
 
@@ -40,25 +40,55 @@ Turn the content request into **operations**: add, change, remove or move a slid
 
 Survey the sources the new content needs (`SOURCES.md`); the manifest's `source` column shows where the plan's assets came from — look there first. Reuse the plan's vocabulary.
 
-Read each change as the audience would, with the slides around it. A change can open a **gap** (a new term used before its definition, a removed slide a later one leans on): add a bridge as one more operation.
+Read each change as the audience would, with the slides around it. A change can open a **gap** (a new term used before its definition, a removed slide a later one leans on): add a bridge as one more operation. A bridge is something the user did not ask for, so the patch then waits for their review (step 5).
 
-Estimate each production step against `Ready by`; for late steps, ask full or cheaper exactly as `slide-plan` step 4 does. Otherwise do not stop: the user asked for this change. Stop only when the request is ambiguous in a way that changes which slides are removed or replaced — then ask one question.
+Do not stop to ask: the user asked for this change. Stop only when the request is ambiguous in a way that changes which slides are removed or replaced — then ask one question.
 
-## 4. Produce assets
+## 4. Write the patch and update the plan
 
-Produce the new assets by the rules of `slide-plan` step 6: host sources through scripts and detached jobs (their zip is fetched into `slides/<id>/assets/` and unpacked as an asset zip), local sources directly. The scripts of earlier steps are in `plan/jobs/` and still on the host: change and run one again when that is all a patch needs. Trace every new number to a `number` row; one you cannot trace is written `[TODO: verify]`.
-
-## 5. Write the patch and update the plan
+Nothing is produced yet: an asset that does not exist is planned under the path it will have in `assets/`, and a number that production will compute is written `[TODO: verify]`.
 
 1. Write `plan/patches/patch-<n>.md` in the schema's patch format, **before** editing the plan: every operation names its target as the plan has it now, with the first sentence of the current notes for change and remove, and both neighbors for add and move. Every added and changed slide has a whole block.
-2. Apply the same operations to `plan/slide-plan.md`: blocks in whole at their place, origin marks ` (patch <n>)`, header `Patched: patch <n>` and the new `Slides:` count. `manifest.csv` gains the new rows; the `slides` column follows the change. Files stay in `assets/` even when no slide uses them.
-3. Verify: every operation has a block when it needs one; every asset path in a block exists; every title an operation uses existed before this patch; and the plan still passes the checks of `slide-plan` step 7.
+2. Apply the same operations to `plan/slide-plan.md`: blocks in whole at their place, origin marks ` (patch <n>)`, header `Patched: patch <n>` and the new `Slides:` count. A bridge you added gets its `Bridge:` line in the plan, not in the patch file.
+3. Verify: every operation has a block when it needs one; every title an operation uses existed before this patch; and the plan still passes the checks of `slide-plan` step 5.
 
-## 6. Apply
+## 5. Review (only when the patch proposes a bridge)
+
+A patch with no bridge holds nothing the user did not ask for: skip this step.
+
+Otherwise add `Review: waiting (patch <n>)` to the plan header and end your turn with this message, nothing after it:
+
+```text
+Patch <n> ready for review: <one line per operation>, <n> bridges.
+Ready about <date and time> if the build starts now.
+Check it in the section flow. Ask here for any change, or say "Start building".
+```
+
+As long as the header says `Review: waiting (patch <n>)`, your next message in this deck is one of two things:
+
+- **A change to the patch**: change, add or drop one of its operations, or drop a bridge. A section or slide the user picked in the section flow arrives in the turn's context. Write the patch file and the plan again for what changed (steps 3–4), keep the `Review:` line, and end your turn with what changed and the same last two lines. Never produce or apply in this turn.
+- **"Start building"**, or the same in other words: the review ends. Delete every `Bridge:` line and the `Review:` line from the plan, then go on with step 6.
+
+When the user drops a bridge, obey: remove its operation and its block, repair the neighbors, and keep a list of each gap this leaves open, for the finish message.
+
+**Coming back.** When you start and the header already says `Review: waiting (patch <n>)`, that patch is written and its review is open: treat the user's message as the review's next message.
+
+## 6. Produce assets
+
+Estimate each production step against `Ready by`; for late steps, ask full or cheaper exactly as `slide-plan` step 7 does.
+
+Produce the new assets by the rules of `slide-plan` step 7: host sources through scripts and detached jobs (their zip is fetched into `slides/<id>/assets/` and unpacked as an asset zip), local sources directly. The scripts of earlier steps are in `plan/jobs/` and still on the host: change and run one again when that is all a patch needs. Trace every new number to a `number` row and write it into the plan and the patch file in place of its `[TODO: verify]`; one you cannot trace stays `[TODO: verify]`.
+
+`manifest.csv` gains the new rows; the `slides` column follows the change. Files stay in `assets/` even when no slide uses them.
+
+Verify: every asset path in a block exists, and every number has a manifest row or is `[TODO: verify]`.
+
+## 7. Apply
 
 Continue directly with `slide-plan-build` on this deck: it finds the pending patch and applies it in patch mode. Add above its finish message, once:
 
 ```text
 Patch <n>: <one line per operation>
+Gaps left open by what you removed: <…> (omit when none)
 Look requests left for you: <…> (omit when none)
 ```

@@ -22,7 +22,6 @@ export type StoryBrief = {
   sources: BriefSource[];
   previousDecks: string;
   theme: string;
-  review: boolean;
 };
 
 export function emptyBrief(): StoryBrief {
@@ -38,7 +37,6 @@ export function emptyBrief(): StoryBrief {
     sources: [],
     previousDecks: '',
     theme: '',
-    review: false,
   };
 }
 
@@ -112,7 +110,6 @@ export function normalizeBrief(raw: unknown): Partial<StoryBrief> {
   for (const key of STRING_FIELDS) {
     if (typeof r[key] === 'string') out[key] = (r[key] as string).slice(0, 4000);
   }
-  if (typeof r.review === 'boolean') out.review = r.review;
   if (Array.isArray(r.sources)) {
     out.sources = r.sources
       .map((s): BriefSource | null => {
@@ -145,7 +142,6 @@ export function mergeBrief(base: StoryBrief, patch: Partial<StoryBrief>): StoryB
     const value = patch[key];
     if (typeof value === 'string' && value.trim()) next[key] = value;
   }
-  if (typeof patch.review === 'boolean') next.review = patch.review;
   if (patch.sources?.length) next.sources = patch.sources;
   return next;
 }

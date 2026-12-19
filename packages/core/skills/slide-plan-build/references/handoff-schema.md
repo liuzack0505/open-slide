@@ -34,7 +34,6 @@ Report: <YYYY-MM-DD HH:mm>
 Ready by: <YYYY-MM-DD HH:mm, default 2 h before Report>
 Length: <talk length, e.g. 20 min>
 Theme: <themes/<id>.md basename, or none>
-Review: <on | off>
 Draft structure:
   <sections in any form, indented two spaces>
 Sources:
@@ -44,18 +43,21 @@ Previous decks: <paths, or none>
 Icon set: lucide-static@<exact version>
 Slides: <count>
 Patched: patch <n>
+Review: waiting
 ```
 
-`Plan id` is written once, when the brief is first saved, and never changes after that: not when the topic changes, and not when the deck is renamed. It holds only `a-z`, `0-9` and `-`, and names the plan's folders and files on every host (see `slide-plan/SOURCES.md`). `Icon set`, `Slides` and `Patched` are added by the skills; the brief form keeps them when it rewrites the header. A `local` source is on this Mac; any other host is an alias from `~/.ssh/config`. A `session=` source is a Claude Code session the user ran the experiments in (see `slide-plan/SOURCES.md`).
+`Plan id` is written once, when the brief is first saved, and never changes after that: not when the topic changes, and not when the deck is renamed. It holds only `a-z`, `0-9` and `-`, and names the plan's folders and files on every host (see `slide-plan/SOURCES.md`). `Icon set`, `Slides`, `Patched` and `Review` are added by the skills; the brief form keeps them when it rewrites the header. `Review: waiting` is there only while the plan waits for the user's review; a patch under review writes `Review: waiting (patch <n>)`. The line is removed when the review ends, and a plan with `Review: on` or `Review: off` (an older plan) has no review waiting. A `local` source is on this Mac; any other host is an alias from `~/.ssh/config`. A `session=` source is a Claude Code session the user ran the experiments in (see `slide-plan/SOURCES.md`).
 
 The **body** follows:
 
 ```markdown
 ## Section — <section name>
+Bridge: <what the listener lacked; only on a bridge, only while its review waits>
 <Preamble: context shared by every slide in the section, e.g. "Bold = better of the
 two models", "Both videos: left = w/o MCMC, right = w/ MCMC; same camera path".>
 
 ### Slide — <title>
+Bridge: <what the listener lacked; only on a bridge, only while its review waits>
 Title: <short noun phrase, e.g. "Result metrics", "Why MCMC?">
 Split: <optional; what part 1 holds> | <what part 2 holds>
 Assets:
@@ -71,6 +73,7 @@ Field rules:
 
 - **Names are the addresses.** Sections and slides carry no numbers; their order is their order in the file. Section names are unique in the plan, and slide titles are unique within a section, so "section / title" names exactly one slide.
 - **Origin mark.** A heading with no mark comes from the original plan. `slide-patch` adds ` (patch <n>)` to the heading of a section it added, and to the heading of a slide it added or last changed inside an older section. The mark is not part of the name or the title.
+- **Bridge.** A section or slide the agent proposes to close a gap carries a `Bridge:` line, the first line under its heading, saying in one line what the listener lacked. A bridge section marks the section, not its slides. The line exists only while the review waits: when the review ends every `Bridge:` line is deleted and the bridge is plain content. `slide-plan-build` never sees one.
 - **Title** is a short noun phrase naming what the slide introduces, never a full sentence.
 - The plan says **what** a slide is about, never **where** things go. Positions, sizes, arrangement and colors belong to `slide-plan-build`.
 - **Split**: the slide is divided over several pages because one cannot show it comfortably. The parts share one title, one message and one set of Notes.
@@ -109,7 +112,7 @@ Columns: `item, kind, path, source, slides, note`
 
 ## Patch
 
-A change to the content of a planned deck. `slide-patch` writes `plan/patches/patch-<n>.md` and, in the same run, updates `slide-plan.md`, `manifest.csv` and `assets/` to the state after the patch. `slide-plan-build` applies every patch the deck has not had yet, in order, and records it in `build.json`.
+A change to the content of a planned deck. `slide-patch` writes `plan/patches/patch-<n>.md` and updates `slide-plan.md`, `manifest.csv` and `assets/` to the state after the patch. A patch that proposes a bridge waits for the user's review between writing the patch and producing its assets; a patch file never holds a `Bridge:` line. `slide-plan-build` applies every patch the deck has not had yet, in order, and records it in `build.json`.
 
 ```markdown
 # Patch <n> — <Plan title>

@@ -177,14 +177,6 @@ export function BriefForm({
             placeholder="slides/old-talk, ~/talks/q3.pdf (optional)"
           />
         </Field>
-        <label className="flex items-center gap-2 text-[11.5px]">
-          <input
-            type="checkbox"
-            checked={brief.review}
-            onChange={(e) => set('review', e.target.checked)}
-          />
-          Review the plan before producing assets
-        </label>
       </div>
 
       {codexNeedsFullAccess && (
