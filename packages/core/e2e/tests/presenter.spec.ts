@@ -216,4 +216,37 @@ test.describe('presenter view', () => {
     await popup.keyboard.press('Escape');
     await expect(page.locator('[data-osd-zoom]')).toHaveCount(0);
   });
+
+  test("gestures over the presenter window's page zoom and pan both windows", async ({
+    page,
+    context,
+  }) => {
+    await openSlide(page, 'alpha');
+    await enterPlayMode(page);
+    const popupPromise = context.waitForEvent('page');
+    await page.keyboard.press('p');
+    const popup = await popupPromise;
+    await expect(counter(popup)).toHaveAttribute('placeholder', '01', { timeout: 30_000 });
+
+    const box = await popup.getByRole('region', { name: 'Now showing' }).boundingBox();
+    if (!box) throw new Error('the current page is not shown');
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    const transform = (target: Page) =>
+      target.locator('[data-osd-zoom]').evaluate((el) => (el as HTMLElement).style.transform);
+
+    await popup.mouse.move(x, y);
+    await popup.keyboard.down('Control');
+    await popup.mouse.wheel(0, -150);
+    await popup.keyboard.up('Control');
+    await expect(popup.locator('[data-osd-zoom]')).toHaveCount(1);
+    await expect(page.locator('[data-osd-zoom]')).toHaveCount(1);
+
+    const before = await transform(popup);
+    await popup.mouse.down();
+    await popup.mouse.move(x - 80, y - 40, { steps: 4 });
+    await popup.mouse.up();
+    await expect.poll(() => transform(popup)).not.toBe(before);
+    await expect.poll(() => transform(page)).toBe(await transform(popup));
+  });
 });

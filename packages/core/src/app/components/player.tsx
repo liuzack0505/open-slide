@@ -269,7 +269,7 @@ export function Player({
   }, [overviewOpen]);
 
   const zoomCursorRef = useZoomInput({
-    areaRef: rootRef,
+    area: rootEl,
     layerRef: zoomLayerRef,
     zoom,
     enabled: !overlayActive,

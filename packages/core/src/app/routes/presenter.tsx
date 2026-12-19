@@ -92,7 +92,7 @@ export function Presenter() {
   const zoomIndexRef = useRef(-1);
   const zoomEchoTimerRef = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(zoomEchoTimerRef.current), []);
-  const zoomAreaRef = useRef<HTMLDivElement | null>(null);
+  const [zoomArea, setZoomArea] = useState<HTMLDivElement | null>(null);
   const zoomLayerRef = useRef<HTMLDivElement | null>(null);
 
   const channel = usePresenterChannel(slideId, (msg) => {
@@ -156,10 +156,9 @@ export function Presenter() {
     [send],
   );
   const zoomCursorRef = useZoomInput({
-    areaRef: zoomAreaRef,
+    area: zoomArea,
     layerRef: zoomLayerRef,
     zoom: zoomView.zoom,
-    enabled: Boolean(slide),
     onZoom: (next) => driveZoom(next, false),
   });
 
@@ -326,7 +325,7 @@ export function Presenter() {
               showBudget={slide.durations !== undefined}
             >
               <div
-                ref={zoomAreaRef}
+                ref={setZoomArea}
                 className={cn(
                   'h-full w-full',
                   isZoomed(zoomView.zoom) && 'cursor-grab select-none',

@@ -5,8 +5,8 @@ const WHEEL_ZOOM_RATE = 0.01;
 const SKIP = 'input, textarea, select, [contenteditable="true"], [data-osd-chrome]';
 
 type Options = {
-  /** Takes the gestures. */
-  areaRef: RefObject<HTMLElement | null>;
+  /** Takes the gestures. The element itself, so they attach when it mounts. */
+  area: HTMLElement | null;
   /** The zoom layer; its parent is the unzoomed page frame. */
   layerRef: RefObject<HTMLElement | null>;
   zoom: Zoom;
@@ -14,7 +14,7 @@ type Options = {
   onZoom: (zoom: Zoom) => void;
 };
 
-export function useZoomInput({ areaRef, layerRef, zoom, enabled = true, onZoom }: Options) {
+export function useZoomInput({ area, layerRef, zoom, enabled = true, onZoom }: Options) {
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
   const onZoomRef = useRef(onZoom);
@@ -22,7 +22,6 @@ export function useZoomInput({ areaRef, layerRef, zoom, enabled = true, onZoom }
   const cursorRef = useRef<ViewPoint | null>(null);
 
   useEffect(() => {
-    const area = areaRef.current;
     if (!area || !enabled) return;
 
     const viewPoint = (e: { clientX: number; clientY: number }): ViewPoint | null => {
@@ -87,7 +86,7 @@ export function useZoomInput({ areaRef, layerRef, zoom, enabled = true, onZoom }
       area.removeEventListener('pointercancel', endDrag);
       area.removeEventListener('pointerleave', onLeave);
     };
-  }, [areaRef, layerRef, enabled]);
+  }, [area, layerRef, enabled]);
 
   return cursorRef;
 }
