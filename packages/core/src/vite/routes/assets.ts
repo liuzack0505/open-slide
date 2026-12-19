@@ -1,3 +1,4 @@
+import type { Dirent } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ViteDevServer } from 'vite';
@@ -6,10 +7,14 @@ import { resolveSlideEntry, SLIDE_ID_RE } from '../../editing/slide-ops.ts';
 import {
   ASSET_MAX_BYTES,
   assetCreatedAt,
+  assetImportPath,
   GLOBAL_SCOPE,
+  isAssetFolderName,
   mimeForFilename,
+  resolveAssetSubdir,
   resolveScopedAssetFile,
   resolveScopedAssetsDir,
+  validateAssetDir,
   validateAssetName,
 } from '../../files/assets.ts';
 import { validateMutationRequest } from '../../http/request-guard.ts';
@@ -21,6 +26,19 @@ import { type ApiContext, json, readBody } from './context.ts';
 // PATCH  /__assets/:scope/:file               rename { name }
 // DELETE /__assets/:scope/:file               delete
 // GET    /__assets/:scope/:file/usages        count <img src={import}> references
+// Every route takes ?dir=<folder path inside assets>; the list also returns
+// the folders directly inside it.
+
+async function countFolderItems(folder: string): Promise<number> {
+  try {
+    const entries = await fs.readdir(folder, { withFileTypes: true });
+    return entries.filter((e) =>
+      e.isDirectory() ? isAssetFolderName(e.name) : validateAssetName(e.name) !== null,
+    ).length;
+  } catch {
+    return 0;
+  }
+}
 
 export function registerAssetRoutes(server: ViteDevServer, ctx: ApiContext): void {
   server.middlewares.use('/__assets', async (req, res, next) => {
@@ -31,6 +49,9 @@ export function registerAssetRoutes(server: ViteDevServer, ctx: ApiContext): voi
       const listMatch = url.pathname.match(/^\/([^/]+)\/?$/);
       const fileMatch = url.pathname.match(/^\/([^/]+)\/([^/]+)$/);
       const usagesMatch = url.pathname.match(/^\/([^/]+)\/([^/]+)\/usages$/);
+      const dir = validateAssetDir(url.searchParams.get('dir'));
+      if (dir === null) return json(res, 400, { error: 'invalid folder' });
+      const dirQuery = dir ? `?dir=${encodeURIComponent(dir)}` : '';
 
       if (usagesMatch && method === 'GET') {
         const scope = usagesMatch[1];
@@ -38,7 +59,7 @@ export function registerAssetRoutes(server: ViteDevServer, ctx: ApiContext): voi
         if (!validateAssetName(filename)) return json(res, 400, { error: 'invalid path' });
 
         const isGlobal = scope === GLOBAL_SCOPE;
-        const assetPath = isGlobal ? `@assets/${filename}` : `./assets/${filename}`;
+        const assetPath = assetImportPath(scope, dir, filename);
 
         let slideIds: string[];
         if (isGlobal) {
@@ -77,18 +98,30 @@ export function registerAssetRoutes(server: ViteDevServer, ctx: ApiContext): voi
 
       if (listMatch && method === 'GET') {
         const slideId = listMatch[1];
-        const scopedDir = resolveScopedAssetsDir(ctx.slidesRoot, ctx.globalAssetsRoot, slideId);
-        if (!scopedDir) return json(res, 400, { error: 'invalid slideId' });
+        const assetsDir = resolveScopedAssetsDir(ctx.slidesRoot, ctx.globalAssetsRoot, slideId);
+        if (!assetsDir) return json(res, 400, { error: 'invalid slideId' });
+        const scopedDir = await resolveAssetSubdir(assetsDir, dir);
+        if (!scopedDir) return json(res, 200, { assets: [], folders: [] });
 
-        let entries: string[];
+        let entries: Dirent[];
         try {
-          entries = await fs.readdir(scopedDir);
+          entries = await fs.readdir(scopedDir, { withFileTypes: true });
         } catch (err) {
           if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-            return json(res, 200, { assets: [] });
+            return json(res, 200, { assets: [], folders: [] });
           }
           throw err;
         }
+
+        const folders: Array<{ name: string; count: number }> = [];
+        for (const entry of entries) {
+          if (!entry.isDirectory() || !isAssetFolderName(entry.name)) continue;
+          folders.push({
+            name: entry.name,
+            count: await countFolderItems(path.join(scopedDir, entry.name)),
+          });
+        }
+        folders.sort((a, b) => a.name.localeCompare(b.name));
 
         const assets: Array<{
           name: string;
@@ -99,7 +132,7 @@ export function registerAssetRoutes(server: ViteDevServer, ctx: ApiContext): voi
           url: string;
           unused: boolean;
         }> = [];
-        for (const name of entries) {
+        for (const { name } of entries) {
           if (!validateAssetName(name)) continue;
           const stat = await fs.stat(path.join(scopedDir, name));
           if (!stat.isFile()) continue;
@@ -109,7 +142,7 @@ export function registerAssetRoutes(server: ViteDevServer, ctx: ApiContext): voi
             createdAt: assetCreatedAt(stat.birthtimeMs, stat.mtimeMs),
             mtime: stat.mtimeMs,
             mime: mimeForFilename(name),
-            url: `/__assets/${slideId}/${encodeURIComponent(name)}`,
+            url: `/__assets/${slideId}/${encodeURIComponent(name)}${dirQuery}`,
             unused: true,
           });
         }
@@ -130,7 +163,7 @@ export function registerAssetRoutes(server: ViteDevServer, ctx: ApiContext): voi
           } else {
             scanIds = SLIDE_ID_RE.test(slideId) ? [slideId] : [];
           }
-          const paths = assets.map((a) => (isGlobal ? `@assets/${a.name}` : `./assets/${a.name}`));
+          const paths = assets.map((a) => assetImportPath(slideId, dir, a.name));
           const pathToAsset = new Map(paths.map((p, i) => [p, assets[i]]));
           for (const sid of scanIds) {
             const entry = resolveSlideEntry(ctx.slidesRoot, sid);
@@ -148,7 +181,7 @@ export function registerAssetRoutes(server: ViteDevServer, ctx: ApiContext): voi
           }
         }
 
-        return json(res, 200, { assets });
+        return json(res, 200, { assets, folders });
       }
 
       if (fileMatch) {
@@ -159,8 +192,15 @@ export function registerAssetRoutes(server: ViteDevServer, ctx: ApiContext): voi
           ctx.globalAssetsRoot,
           slideId,
           filename,
+          dir,
         );
         if (!file) return json(res, 400, { error: 'invalid path' });
+        if (dir) {
+          const assetsDir = resolveScopedAssetsDir(ctx.slidesRoot, ctx.globalAssetsRoot, slideId);
+          if (!assetsDir || !(await resolveAssetSubdir(assetsDir, dir))) {
+            return json(res, 404, { error: 'folder not found' });
+          }
+        }
 
         if (method === 'GET') {
           try {
@@ -230,7 +270,7 @@ export function registerAssetRoutes(server: ViteDevServer, ctx: ApiContext): voi
             createdAt: assetCreatedAt(stat.birthtimeMs, stat.mtimeMs),
             mtime: stat.mtimeMs,
             mime: mimeForFilename(filename),
-            url: `/__assets/${slideId}/${encodeURIComponent(filename)}`,
+            url: `/__assets/${slideId}/${encodeURIComponent(filename)}${dirQuery}`,
           });
         }
 
@@ -249,6 +289,7 @@ export function registerAssetRoutes(server: ViteDevServer, ctx: ApiContext): voi
             ctx.globalAssetsRoot,
             slideId,
             target,
+            dir,
           );
           if (!dest) return json(res, 400, { error: 'invalid name' });
 
