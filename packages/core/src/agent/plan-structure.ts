@@ -1,5 +1,8 @@
 import { type PlanReview, parsePlanReview } from './brief-header.ts';
 import { type PlanComment, parsePlanCommentLine } from './plan-comments.ts';
+import { SECTION_HEADING_RE, SLIDE_HEADING_RE } from './plan-headings.ts';
+
+export const PLAN_NAME_MAX = 200;
 
 export type PlanSlide = {
   title: string;
@@ -22,11 +25,8 @@ export type PlanStructure = {
   sections: PlanSection[];
 };
 
-// What the user picked in the section flow: a section, or one slide of it.
 export type PlanPick = { section: string; slide?: string };
 
-const SECTION_RE = /^## Section — (.+?)(?:\s+\(patch (\d+)\))?\s*$/;
-const SLIDE_RE = /^### Slide — (.+?)(?:\s+\(patch (\d+)\))?\s*$/;
 const BRIDGE_RE = /^Bridge:\s*(.*)$/;
 // A slide's fields start here; a `Bridge:` further down is the slide's own text.
 const FIELD_RE = /^(?:Title|Split|Assets|On-slide content|Notes):/;
@@ -38,7 +38,7 @@ export function parsePlanStructure(markdown: string): PlanStructure {
   let slide: PlanSlide | null = null;
   let bridgeAllowed = false;
   for (const line of markdown.split(/\r?\n/)) {
-    const s = SECTION_RE.exec(line);
+    const s = SECTION_HEADING_RE.exec(line);
     if (s) {
       section = {
         name: s[1].trim(),
@@ -56,7 +56,7 @@ export function parsePlanStructure(markdown: string): PlanStructure {
       title ||= /^#\s+(.*)$/.exec(line)?.[1].trim() ?? '';
       continue;
     }
-    const p = SLIDE_RE.exec(line);
+    const p = SLIDE_HEADING_RE.exec(line);
     if (p) {
       slide = {
         title: p[1].trim(),

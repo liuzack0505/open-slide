@@ -77,7 +77,6 @@ export function AgentPanel({
 }: {
   context: AgentTurnContext;
   onClose: () => void;
-  // Set while the deck's plan waits for the user's review.
   review?: { onOpen: () => void } | null;
 }) {
   const t = useLocale();

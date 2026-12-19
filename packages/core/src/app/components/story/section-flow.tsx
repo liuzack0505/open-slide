@@ -59,20 +59,19 @@ export function SectionFlow({
   const { commentMode, setMode, exitCommentMode } = useInspector();
   const [noteFor, setNoteFor] = useState<PlanPick | null>(null);
   const review = plan?.review ?? null;
-  // Only a patch under review tells its own parts from the rest.
-  const kindOf = (item: PlanSection | PlanSlide): Kind =>
-    item.bridge !== null
-      ? 'bridge'
-      : review?.patch != null && item.patch === review.patch
-        ? 'new'
-        : 'plain';
+  // Colors belong to a review: outside one every module looks the same, and
+  // only a patch under review tells its own parts from the rest.
+  const kindOf = (item: PlanSection | PlanSlide): Kind => {
+    if (!review) return 'plain';
+    if (item.bridge !== null) return 'bridge';
+    return review.patch !== null && item.patch === review.patch ? 'new' : 'plain';
+  };
   const toggleNote = (target: PlanPick) => setNoteFor(samePick(noteFor, target) ? null : target);
-  // Comment mode turns a click into a note on the module; otherwise it picks.
-  const act = (target: PlanPick) => {
+  const onModuleClick = (target: PlanPick) => {
     if (commentMode) toggleNote(target);
     else onPick(samePick(pick, target) ? null : target);
   };
-  const module = (target: PlanPick, item: PlanSection | PlanSlide, label: ReactNode) => (
+  const renderModule = (target: PlanPick, item: PlanSection | PlanSlide, label: ReactNode) => (
     <>
       <div className="flex items-start">
         <button
@@ -80,12 +79,12 @@ export function SectionFlow({
           aria-pressed={samePick(pick, target)}
           onClick={(e) => {
             e.stopPropagation();
-            act(target);
+            onModuleClick(target);
           }}
           className={cn(PICKABLE, target.slide === undefined ? 'px-3 pt-2.5 pb-2' : 'px-3 py-1')}
         >
           {label}
-          {item.bridge && (
+          {review && item.bridge && (
             <span className="mt-0.5 block text-[10.5px] leading-snug text-muted-foreground">
               The listener lacked: {item.bridge}
             </span>
@@ -118,14 +117,14 @@ export function SectionFlow({
     </>
   );
   const slideCount = plan?.sections.reduce((n, s) => n + s.slides.length, 0) ?? 0;
-  const bridges = plan ? countBridges(plan) : 0;
+  const bridges = plan && review ? countBridges(plan) : 0;
 
   let body: ReactNode;
   if (!plan) {
-    body = <Empty>Loading the plan…</Empty>;
-  } else if (plan.sections.length === 0) {
     body = (
-      <Empty>The plan has no sections yet. They appear here once the agent has written it.</Empty>
+      <div className="flex h-full items-center justify-center px-6 text-center text-[12.5px] text-muted-foreground">
+        Loading the plan…
+      </div>
     );
   } else {
     body = (
@@ -134,7 +133,9 @@ export function SectionFlow({
           const kind = kindOf(section);
           const sectionPick: PlanPick = { section: section.name };
           return (
-            <li key={section.name} className="flex items-start">
+            // The plan keeps names unique; the index keeps a broken plan from colliding keys.
+            // biome-ignore lint/suspicious/noArrayIndexKey: see above
+            <li key={`${i}:${section.name}`} className="flex items-start">
               <div
                 className={cn(
                   'w-[232px] overflow-hidden rounded-[8px] border shadow-edge',
@@ -142,7 +143,7 @@ export function SectionFlow({
                   samePick(pick, sectionPick) && 'ring-2 ring-brand',
                 )}
               >
-                {module(
+                {renderModule(
                   sectionPick,
                   section,
                   <span className="flex items-center gap-1.5">
@@ -157,19 +158,20 @@ export function SectionFlow({
                   {section.slides.length === 0 && (
                     <li className="px-3 py-1 text-[11.5px] text-muted-foreground">No slides</li>
                   )}
-                  {section.slides.map((slide) => {
+                  {section.slides.map((slide, j) => {
                     const slideKind = kindOf(slide);
                     const slidePick: PlanPick = { section: section.name, slide: slide.title };
                     return (
                       <li
-                        key={slide.title}
+                        // biome-ignore lint/suspicious/noArrayIndexKey: as for sections
+                        key={`${j}:${slide.title}`}
                         className={cn(
                           KIND_ROW[slideKind],
                           samePick(pick, slidePick) &&
                             'bg-brand/10 shadow-[inset_2px_0_0_var(--brand)]',
                         )}
                       >
-                        {module(
+                        {renderModule(
                           slidePick,
                           slide,
                           <span className="flex items-center gap-1.5">
@@ -206,7 +208,7 @@ export function SectionFlow({
         <Workflow aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-[12.5px] font-medium">{plan?.title || 'Plan'}</p>
-          {plan && plan.sections.length > 0 && (
+          {plan && (
             <p className="folio">
               {plan.sections.length} sections · {slideCount} slides
               {bridges > 0 ? ` · ${bridges} ${bridges === 1 ? 'bridge' : 'bridges'}` : ''}
@@ -225,7 +227,7 @@ export function SectionFlow({
             </span>
           </p>
         )}
-        {plan && plan.sections.length > 0 && (
+        {plan && (
           <Button
             size="sm"
             variant={commentMode ? 'secondary' : 'outline'}
@@ -283,14 +285,6 @@ function Badge({ kind }: { kind: Marked }) {
     >
       {KIND_LABEL[kind]}
     </span>
-  );
-}
-
-function Empty({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex h-full items-center justify-center px-6 text-center text-[12.5px] text-muted-foreground">
-      {children}
-    </div>
   );
 }
 

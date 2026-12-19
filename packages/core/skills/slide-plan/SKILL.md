@@ -1,6 +1,6 @@
 ---
 name: slide-plan
-description: Plan and build a storytelling, visual-first deck from the user's own research results, experiments or data — in local folders or on hosts reached over SSH. Use when the user wants slides about their results or an experiment, mentions a host, folder, audience or report time, says "plan my slides", or starts with /slide-plan. Gathers assets from every source, writes the plan into slides/<id>/plan/, then continues into slide-plan-build. Not for a general deck with no source material (use create-slide).
+description: Plan and build a storytelling, visual-first deck from the user's own research results, experiments or data — in local folders or on hosts reached over SSH. Use when the user wants slides about their results or an experiment, mentions a host, folder, audience or report time, says "plan my slides", or starts with /slide-plan. Surveys every source, writes the plan into slides/<id>/plan/, stops for the user's review of its structure, then produces the assets and continues into slide-plan-build. Also the skill for every message about a deck whose plan header says "Review: waiting" (a change to the structure, or "Start building"). Not for a general deck with no source material (use create-slide).
 argument-hint: "[topic, audience, report time, sources]"
 ---
 

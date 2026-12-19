@@ -6,7 +6,15 @@ import {
   extractDeckSlug,
   extractQuestionBlock,
   stripDeckSlug,
+  systemPromptAppend,
 } from './prompt.ts';
+
+describe('systemPromptAppend', () => {
+  it('shows the brief block as JSON that parses', () => {
+    const shown = /shaped like (\{.*\}\]\})\. The panel/.exec(systemPromptAppend(''))?.[1] ?? '';
+    expect(JSON.parse(shown).sources).toHaveLength(2);
+  });
+});
 
 describe('buildTurnPrompt', () => {
   it('returns the text untouched without slide context', () => {

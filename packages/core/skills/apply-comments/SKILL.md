@@ -83,8 +83,10 @@ You never change the plan's content yourself. You collect, hand over, and remove
    - **look** (size, position, arrangement, color, crowding): it stays a page comment and is applied by the procedure above.
    - **content** (what a page says, its assets, numbers or notes, a page added, removed or moved): it joins the plan comments, with the plan slide its page was built from as the target (find it by the page's title).
 2. **Hand over, as one request.** Write all collected notes as one list, `<target>: <note>`, in the order the plan has them. Then:
-   - the header says `Review: waiting` (with or without a patch number): the review is open. Give the list to the skill that stopped, `slide-plan`, or `slide-patch` when the line names a patch, as a change asked for during the review. It changes the plan and keeps the review open.
+   - the header says `Review: waiting` (with or without a patch number): the review is open. Give the list to the skill that stopped, `slide-plan`, or `slide-patch` when the line names a patch, as a change asked for during the review. It changes the plan (a patch under review: its patch file too) and keeps the review open.
    - otherwise: run `slide-patch` once with the whole list as its request. Never run it once per comment.
+
+   **When that skill stops for a review**, it tells you to end your turn with its review message and nothing after it. Do not end the turn yet: once the plan is changed, do steps 3 and 4 first, then end the turn with your report followed by that review message as the last thing.
 3. **Remove the markers** of every comment you handed over, plan markers and the content page markers alike, once that skill has taken the request into the plan. Delete each marker's whole line. A marker whose target no longer exists, or whose note you could not hand over, stays and is reported as skipped.
 4. **Then** apply the remaining page comments by the procedure above. Plan comments always go first: a plan change can rebuild a page that carries a comment, so read the page markers again after the plan skill has finished.
 

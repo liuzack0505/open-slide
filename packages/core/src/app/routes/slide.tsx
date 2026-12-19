@@ -299,7 +299,7 @@ export function Slide() {
     flowOpened.current = { slideId, review: reviewWaiting };
     if (reviewStarted || (firstLook && !planBuilt)) setView('flow');
   }, [plan, slideId, reviewWaiting, planBuilt, setView]);
-  const [storedPick, setPlanPick] = useState<{ slideId: string; pick: PlanPick } | null>(null);
+  const [storedPick, setStoredPick] = useState<{ slideId: string; pick: PlanPick } | null>(null);
   const planPick =
     view === 'flow' && plan && storedPick?.slideId === slideId && planHasPick(plan, storedPick.pick)
       ? storedPick.pick
@@ -1054,7 +1054,7 @@ export function Slide() {
                       slideId={slideId}
                       plan={plan ?? undefined}
                       pick={planPick}
-                      onPick={(pick) => setPlanPick(pick && { slideId, pick })}
+                      onPick={(pick) => setStoredPick(pick && { slideId, pick })}
                     />
                   )}
                   {view === 'slides' && !isMobile && (

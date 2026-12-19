@@ -1,3 +1,6 @@
+import { SECTION_HEADING_RE, SLIDE_HEADING_RE } from './plan-headings.ts';
+import type { PlanPick } from './plan-structure.ts';
+
 export type PlanComment = { id: string; ts: string; note: string };
 
 export const PLAN_COMMENT_ID_RE = /^c-[a-f0-9]+$/;
@@ -5,7 +8,6 @@ export const PLAN_COMMENT_MAX = 2000;
 
 const MARKER_RE =
   /^<!--\s*@plan-comment\s+id="(c-[a-f0-9]+)"\s+ts="([^"]+)"\s+text="([A-Za-z0-9_-]+={0,2})"\s*-->\s*$/;
-const HEADING_RE = /^(##|###) (Section|Slide) — (.+?)(?:\s+\(patch \d+\))?\s*$/;
 
 function encode(note: string): string {
   return Buffer.from(JSON.stringify({ note }), 'utf8').toString('base64url');
@@ -30,13 +32,13 @@ const markerLine = (c: PlanComment) =>
 function headingIndex(lines: string[], section: string, slide?: string): number {
   let inSection = false;
   for (let i = 0; i < lines.length; i++) {
-    const m = HEADING_RE.exec(lines[i]);
-    if (!m) continue;
-    if (m[2] === 'Section') {
-      inSection = m[3].trim() === section;
+    const line = lines[i].replace(/\r$/, '');
+    const name = SECTION_HEADING_RE.exec(line)?.[1].trim();
+    if (name !== undefined) {
+      inSection = name === section;
       if (inSection && slide === undefined) return i;
-    } else if (inSection && slide !== undefined && m[3].trim() === slide) {
-      return i;
+    } else if (inSection && slide !== undefined) {
+      if (SLIDE_HEADING_RE.exec(line)?.[1].trim() === slide) return i;
     }
   }
   return -1;
@@ -46,7 +48,7 @@ function headingIndex(lines: string[], section: string, slide?: string): number 
 // section or slide when the agent moves the block.
 export function addPlanComment(
   markdown: string,
-  target: { section: string; slide?: string },
+  target: PlanPick,
   note: string,
   now = new Date(),
 ): { markdown: string; comment: PlanComment } | null {

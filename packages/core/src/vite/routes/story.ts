@@ -28,6 +28,7 @@ import {
   writePlanBrief,
 } from '../../agent/plan-file.ts';
 import { PLAN_BUSY, PLAN_LOCKED } from '../../agent/plan-lock.ts';
+import { PLAN_NAME_MAX } from '../../agent/plan-structure.ts';
 import { listClaudeSessions } from '../../agent/sessions.ts';
 import {
   closeSharedSsh,
@@ -197,9 +198,9 @@ export function registerStoryRoutes(server: ViteDevServer, ctx: ApiContext): voi
           return json(res, 409, { error: PLAN_BUSY });
         }
         const deckDir = path.join(ctx.slidesRoot, slideId);
-        recordWrite(planFile(deckDir));
         if (commentId) {
           if (!PLAN_COMMENT_ID_RE.test(commentId)) return json(res, 400, { error: 'invalid id' });
+          recordWrite(planFile(deckDir));
           const removed = await editPlan(deckDir, (text) => removePlanComment(text, commentId));
           return removed ? json(res, 200, { ok: true }) : json(res, 404, { error: 'not found' });
         }
@@ -207,7 +208,11 @@ export function registerStoryRoutes(server: ViteDevServer, ctx: ApiContext): voi
         const slide = typeof body.slide === 'string' ? body.slide : undefined;
         const note = typeof body.text === 'string' ? body.text.trim() : '';
         if (!section || !note) return json(res, 400, { error: 'missing section or text' });
+        if (section.length > PLAN_NAME_MAX || (slide?.length ?? 0) > PLAN_NAME_MAX) {
+          return json(res, 400, { error: 'invalid section or slide' });
+        }
         if (note.length > PLAN_COMMENT_MAX) return json(res, 413, { error: 'comment too long' });
+        recordWrite(planFile(deckDir));
         let id = '';
         const added = await editPlan(deckDir, (text) => {
           const result = addPlanComment(text, { section, slide }, note);
