@@ -34,6 +34,33 @@ _Avoid_: Story telling, slide-plan workflow
 What the user states before planning starts: topic, audience, report time, length, draft structure and sources. The brief form collects it.
 _Avoid_: Prompt, request
 
+**Section**:
+A named run of pages in a plan that carries one message.
+_Avoid_: Chapter, module, part
+
+**Draft section**:
+A section that comes from the draft structure the user gave in the brief or in a patch.
+_Avoid_: User section, original section
+
+**Gap**:
+A point in the story where the audience would lose the thread.
+
+**Bridge**:
+A section or page the agent proposes to close a gap. It exists only until the review ends: a bridge still in the plan when the review ends becomes plain content.
+_Avoid_: Gap section, agent section, added section
+
+**Section flow**:
+The view that takes the place of the page and shows a plan's sections in order, with bridges told apart from the rest while a review waits. It changes nothing by itself: the user picks sections or pages there, and the next chat message is about what is picked.
+_Avoid_: Slide design, canvas, story map, outline
+
+**Review**:
+The stop between the written plan and the build, where the user checks the structure in the section flow and asks in chat for what to change. Planning and patches both stop for it.
+_Avoid_: Approval, sign-off
+
+**Plan comment**:
+A note the user leaves on a section or page in the section flow, kept with the plan until the agent applies it.
+_Avoid_: Section comment, flow comment
+
 **Patch**:
 A content change to a story deck that already has a plan.
 _Avoid_: Edit, update, revision
