@@ -1,6 +1,6 @@
 ---
 name: apply-comments
-description: Apply pending @slide-comment markers written by the open-slide inspector tool. Use when the user asks to "apply comments", "process slide comments", "apply the inspector comments", or references markers left inside `slides/<id>/index.tsx`.
+description: Apply pending comments the user left in open-slide — @slide-comment markers written by the inspector inside `slides/<id>/index.tsx`, and @plan-comment markers written in the section flow inside `slides/<id>/plan/slide-plan.md`. Use when the user asks to "apply comments", "process slide comments", "apply the inspector comments" or "apply the plan comments", or references either kind of marker.
 ---
 
 # Apply slide comments
@@ -10,6 +10,10 @@ The open-slide editor has a comment mode that lets the user click a rendered pag
 Your job: read those markers, perform the described edits, and delete the markers.
 
 > **Before making any page edit**, consult the **`slide-authoring`** skill — it is the technical reference for how `slides/<id>/index.tsx` is structured (canvas, type scale, palette, assets, file contract). A comment like *"make this bigger"* or *"change the accent colour"* should be applied in a way that stays consistent with those rules.
+
+## Story decks first
+
+A deck with `slides/<slideId>/plan/slide-plan.md` is a **story deck**: its plan is the truth for content, and its pages are built from the plan. Before the procedure below, read [Plan comments](#plan-comments) and do what it says. A deck with no plan file skips that section.
 
 ## Marker format
 
@@ -60,6 +64,31 @@ Your job: read those markers, perform the described edits, and delete the marker
 
 7. **Report.**
    - Summarise: `N applied, M skipped` plus a one-line description of each change (including the slide id).
+
+## Plan comments
+
+In the section flow the user can leave a comment on a section or a slide of the plan. Each one is a line in `slides/<slideId>/plan/slide-plan.md`:
+
+```
+<!-- @plan-comment id="c-<8hex>" ts="<ISO>" text="<base64url(JSON)>" -->
+```
+
+- It sits under the heading it is about: a `## Section — <name>` or a `### Slide — <title>` heading. Read upward from the marker to the nearest heading to find its target.
+- `text` is base64url-encoded JSON: `{"note": "..."}`.
+- Detection regex: `/^<!--\s*@plan-comment\s+id="(c-[a-f0-9]+)"\s+ts="([^"]+)"\s+text="([A-Za-z0-9_\-]+={0,2})"\s*-->\s*$/gm`
+
+You never change the plan's content yourself. You collect, hand over, and remove the markers:
+
+1. **Collect.** Read every plan marker with its target (`<section>` or `<section> / <title>`) and its note. On a story deck, also read the page markers and sort each note:
+   - **look** (size, position, arrangement, color, crowding): it stays a page comment and is applied by the procedure above.
+   - **content** (what a page says, its assets, numbers or notes, a page added, removed or moved): it joins the plan comments, with the plan slide its page was built from as the target (find it by the page's title).
+2. **Hand over, as one request.** Write all collected notes as one list, `<target>: <note>`, in the order the plan has them. Then:
+   - the header says `Review: waiting` (with or without a patch number): the review is open. Give the list to the skill that stopped, `slide-plan`, or `slide-patch` when the line names a patch, as a change asked for during the review. It changes the plan and keeps the review open.
+   - otherwise: run `slide-patch` once with the whole list as its request. Never run it once per comment.
+3. **Remove the markers** of every comment you handed over, plan markers and the content page markers alike, once that skill has taken the request into the plan. Delete each marker's whole line. A marker whose target no longer exists, or whose note you could not hand over, stays and is reported as skipped.
+4. **Then** apply the remaining page comments by the procedure above. Plan comments always go first: a plan change can rebuild a page that carries a comment, so read the page markers again after the plan skill has finished.
+
+Report once, at the end: `N applied, M skipped`, counting both kinds together, with one line per change.
 
 ## base64url decoding helper
 

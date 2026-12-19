@@ -93,7 +93,7 @@ import { format, useLocale } from '@/lib/use-locale';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { useWheelPageNavigation } from '@/lib/use-wheel-page-navigation';
 import { cn } from '@/lib/utils';
-import { type PlanPick, planHasPick } from '../../agent/plan-structure';
+import { countPlanComments, type PlanPick, planHasPick } from '../../agent/plan-structure';
 import type { AgentTurnContext } from '../../agent/types';
 import { SlideCommandMenu } from '../components/command/slide-command-menu';
 import { PdfProgressToast, PptxProgressToast } from '../components/export-progress-toast';
@@ -1141,6 +1141,7 @@ export function Slide() {
                           pageNumber={index + 1}
                           totalPages={pageCount}
                           planPick={planPick}
+                          planComments={plan ? countPlanComments(plan) : 0}
                           review={reviewWaiting}
                           onOpenFlow={() => setView('flow')}
                         />
@@ -1292,6 +1293,7 @@ function SlideAgentDock({
   pageNumber,
   totalPages,
   planPick,
+  planComments,
   review,
   onOpenFlow,
 }: {
@@ -1300,6 +1302,7 @@ function SlideAgentDock({
   pageNumber: number;
   totalPages: number;
   planPick: PlanPick | null;
+  planComments: number;
   review: boolean;
   onOpenFlow: () => void;
 }) {
@@ -1311,6 +1314,7 @@ function SlideAgentDock({
       pageNumber,
       totalPages,
       pendingComments: comments.length,
+      pendingPlanComments: planComments,
       planPick,
       selection: selected
         ? {
@@ -1321,7 +1325,16 @@ function SlideAgentDock({
           }
         : null,
     }),
-    [slideId, slideTitle, pageNumber, totalPages, comments.length, selected, planPick],
+    [
+      slideId,
+      slideTitle,
+      pageNumber,
+      totalPages,
+      comments.length,
+      selected,
+      planPick,
+      planComments,
+    ],
   );
   return (
     <AgentPanel

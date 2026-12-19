@@ -1,11 +1,18 @@
 import { type PlanReview, parsePlanReview } from './brief-header.ts';
+import { type PlanComment, parsePlanCommentLine } from './plan-comments.ts';
 
-export type PlanSlide = { title: string; patch: number | null; bridge: string | null };
+export type PlanSlide = {
+  title: string;
+  patch: number | null;
+  bridge: string | null;
+  comments: PlanComment[];
+};
 
 export type PlanSection = {
   name: string;
   patch: number | null;
   bridge: string | null;
+  comments: PlanComment[];
   slides: PlanSlide[];
 };
 
@@ -37,6 +44,7 @@ export function parsePlanStructure(markdown: string): PlanStructure {
         name: s[1].trim(),
         patch: s[2] ? Number(s[2]) : null,
         bridge: null,
+        comments: [],
         slides: [],
       };
       sections.push(section);
@@ -50,9 +58,19 @@ export function parsePlanStructure(markdown: string): PlanStructure {
     }
     const p = SLIDE_RE.exec(line);
     if (p) {
-      slide = { title: p[1].trim(), patch: p[2] ? Number(p[2]) : null, bridge: null };
+      slide = {
+        title: p[1].trim(),
+        patch: p[2] ? Number(p[2]) : null,
+        bridge: null,
+        comments: [],
+      };
       section.slides.push(slide);
       bridgeAllowed = true;
+      continue;
+    }
+    const comment = parsePlanCommentLine(line);
+    if (comment) {
+      (slide ?? section).comments.push(comment);
       continue;
     }
     if (!bridgeAllowed) continue;
@@ -75,6 +93,15 @@ export function planHasPick(plan: PlanStructure, pick: PlanPick): boolean {
 
 export const pickLabel = (pick: PlanPick) =>
   pick.slide === undefined ? pick.section : `${pick.section} / ${pick.slide}`;
+
+export function countPlanComments(plan: PlanStructure): number {
+  let count = 0;
+  for (const section of plan.sections) {
+    count += section.comments.length;
+    for (const slide of section.slides) count += slide.comments.length;
+  }
+  return count;
+}
 
 export function countBridges(plan: PlanStructure): number {
   let count = 0;

@@ -114,8 +114,8 @@ Check the structure in the section flow. Ask here for any change, or say "Start 
 
 The user sees the plan in the section flow, where each bridge shows what the listener lacked. Your next message in this deck is one of two things, as long as the header says `Review: waiting`:
 
-- **A change to the structure**: add, drop, rename, reorder or reword a section or slide, or drop a bridge. A section or slide the user picked in the section flow arrives in the turn's context; "it" and "this" mean that one. Change the plan, redo steps 3–5 for what the change touches (a new gap gets a new bridge with its `Bridge:` line), keep `Review: waiting`, and end your turn with what changed, one line each, and the same last two lines as above. Never produce or build in this turn.
-- **"Start building"**, or the same in other words: the review ends. Delete every `Bridge:` line and the `Review: waiting` line from the plan, then go on with step 7. From here on a bridge is plain content.
+- **A change to the structure**: add, drop, rename, reorder or reword a section or slide, or drop a bridge. A section or slide the user picked in the section flow arrives in the turn's context; "it" and "this" mean that one. Comments the user left in the section flow arrive through `apply-comments` as one list of such changes. Change the plan, redo steps 3–5 for what the change touches (a new gap gets a new bridge with its `Bridge:` line), keep `Review: waiting`, and end your turn with what changed, one line each, and the same last two lines as above. Never produce or build in this turn.
+- **"Start building"**, or the same in other words: the review ends. Delete every `Bridge:` line and the `Review: waiting` line from the plan, then go on with step 7. From here on a bridge is plain content. `@plan-comment` lines still in the plan stay where they are: the user applies them later.
 
 **Removals.** When the user drops a section, slide or bridge, obey: remove it and repair its neighbors (a transition, a reference to it in the Notes). Do not argue and do not put it back. Keep a list of each gap a removal leaves open, for the finish message.
 

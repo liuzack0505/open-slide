@@ -19,6 +19,7 @@ The plan in `slides/<id>/plan/` is the truth for content: what a slide is about,
 
 - **Deck**: `slides/<id>/`, from the turn's context or the request. It must have `plan/slide-plan.md`; without one, this is not a planned deck — use `slide-authoring` instead.
 - **Request**: what the user wants patched, in their words: a new section or slide, or a change to existing ones. A slide named loosely ("the metrics slide", "page 12") is found in the plan by section and title; a page number maps to a slide through `index.tsx`'s page order.
+- **From `apply-comments`**, the request is a list of `<section> / <title>: <note>` lines: the comments the user left in the section flow, and content notes left on pages. Treat the whole list as one request and write one patch for it.
 - **From the patch form**, the request may carry two more parts:
   - `Draft structure of the new part:` an outline of what to add, in any form. Plan it as the new part's sections and slides, placed where the request says, or where it fits the story.
   - `New sources, already added to the plan header:` folders or Claude sessions for this patch. They are in `Sources:` already; survey them first (`SOURCES.md`), and they come before the plan's older sources for the new content.

@@ -68,6 +68,9 @@ function parseContext(raw: unknown): AgentTurnContext | undefined {
   if (typeof r.pendingComments === 'number' && Number.isFinite(r.pendingComments)) {
     ctx.pendingComments = Math.max(0, Math.floor(r.pendingComments));
   }
+  if (typeof r.pendingPlanComments === 'number' && Number.isFinite(r.pendingPlanComments)) {
+    ctx.pendingPlanComments = Math.max(0, Math.floor(r.pendingPlanComments));
+  }
   if (r.newDeck === true) ctx.newDeck = true;
   const sel = r.selection;
   if (sel && typeof sel === 'object') {

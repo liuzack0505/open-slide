@@ -1,6 +1,9 @@
 import { START_BUILDING_PROMPT } from './prompt.ts';
 import type { AgentStreamEvent } from './types.ts';
 
+export const PLAN_BUSY =
+  'The agent is working on this deck. Wait until it finishes, then try again.';
+
 export const PLAN_LOCKED =
   'Another chat is working on this deck. Wait until it finishes, then try again.';
 

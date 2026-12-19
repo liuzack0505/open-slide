@@ -1,9 +1,12 @@
-import { ArrowRight, Hammer, Workflow } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ArrowRight, Hammer, MessageSquare, Trash2, Workflow } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
+import { toast } from 'sonner';
+import { useInspector } from '@/components/inspector/inspector-provider';
 import { Button } from '@/components/ui/button';
-import type { PlanView } from '@/lib/agent/story';
+import { addPlanComment, type PlanView, removePlanComment } from '@/lib/agent/story';
 import { requestAgent, useAgentSessions } from '@/lib/agent/use-agent';
 import { cn, pad2 } from '@/lib/utils';
+import { PLAN_COMMENT_MAX, type PlanComment } from '../../../agent/plan-comments';
 import {
   countBridges,
   type PlanPick,
@@ -13,6 +16,7 @@ import {
 import { START_BUILDING_PROMPT } from '../../../agent/prompt';
 
 type Kind = 'bridge' | 'new' | 'plain';
+type Marked = Exclude<Kind, 'plain'>;
 
 const samePick = (a: PlanPick | null, b: PlanPick) =>
   a !== null && a.section === b.section && a.slide === b.slide;
@@ -23,28 +27,21 @@ const KIND_CARD: Record<Kind, string> = {
   plain: 'border-border bg-card',
 };
 
-const KIND_BADGE: Record<Exclude<Kind, 'plain'>, string> = {
+const KIND_ROW: Record<Kind, string> = {
+  bridge: 'bg-amber-500/10',
+  new: 'bg-sky-500/10',
+  plain: '',
+};
+
+const KIND_BADGE: Record<Marked, string> = {
   bridge: 'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300',
   new: 'border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300',
 };
 
-const KIND_LABEL: Record<Exclude<Kind, 'plain'>, string> = { bridge: 'Bridge', new: 'New' };
-
-function Badge({ kind }: { kind: Exclude<Kind, 'plain'> }) {
-  return (
-    <span
-      className={cn(
-        'shrink-0 rounded-[4px] border px-1 py-px text-[9.5px] font-medium uppercase leading-none tracking-[0.06em]',
-        KIND_BADGE[kind],
-      )}
-    >
-      {KIND_LABEL[kind]}
-    </span>
-  );
-}
+const KIND_LABEL: Record<Marked, string> = { bridge: 'Bridge', new: 'New' };
 
 const PICKABLE =
-  'cursor-pointer text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/40';
+  'block min-w-0 flex-1 cursor-pointer text-left outline-none transition-colors hover:bg-foreground/[0.05] focus-visible:ring-2 focus-visible:ring-ring/40';
 
 export function SectionFlow({
   slideId,
@@ -59,6 +56,8 @@ export function SectionFlow({
 }) {
   const { sessions } = useAgentSessions();
   const busy = sessions.some((s) => s.slideId === slideId && s.status === 'running');
+  const { commentMode, setMode, exitCommentMode } = useInspector();
+  const [noteFor, setNoteFor] = useState<PlanPick | null>(null);
   const review = plan?.review ?? null;
   // Only a patch under review tells its own parts from the rest.
   const kindOf = (item: PlanSection | PlanSlide): Kind =>
@@ -67,7 +66,57 @@ export function SectionFlow({
       : review?.patch != null && item.patch === review.patch
         ? 'new'
         : 'plain';
-  const toggle = (next: PlanPick) => onPick(samePick(pick, next) ? null : next);
+  const toggleNote = (target: PlanPick) => setNoteFor(samePick(noteFor, target) ? null : target);
+  // Comment mode turns a click into a note on the module; otherwise it picks.
+  const act = (target: PlanPick) => {
+    if (commentMode) toggleNote(target);
+    else onPick(samePick(pick, target) ? null : target);
+  };
+  const module = (target: PlanPick, item: PlanSection | PlanSlide, label: ReactNode) => (
+    <>
+      <div className="flex items-start">
+        <button
+          type="button"
+          aria-pressed={samePick(pick, target)}
+          onClick={(e) => {
+            e.stopPropagation();
+            act(target);
+          }}
+          className={cn(PICKABLE, target.slide === undefined ? 'px-3 pt-2.5 pb-2' : 'px-3 py-1')}
+        >
+          {label}
+          {item.bridge && (
+            <span className="mt-0.5 block text-[10.5px] leading-snug text-muted-foreground">
+              The listener lacked: {item.bridge}
+            </span>
+          )}
+        </button>
+        {item.comments.length > 0 && (
+          <button
+            type="button"
+            aria-label={`${item.comments.length} ${item.comments.length === 1 ? 'comment' : 'comments'} on ${target.slide ?? target.section}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleNote(target);
+            }}
+            className="mt-1.5 mr-2 inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded-[5px] border border-brand/40 bg-brand/10 px-1 text-[10.5px] font-medium text-brand outline-none hover:bg-brand/20 focus-visible:ring-2 focus-visible:ring-ring/40 [&_svg]:size-3"
+          >
+            <MessageSquare />
+            {item.comments.length}
+          </button>
+        )}
+      </div>
+      {samePick(noteFor, target) && (
+        <NoteBox
+          slideId={slideId}
+          target={target}
+          comments={item.comments}
+          busy={busy}
+          onClose={() => setNoteFor(null)}
+        />
+      )}
+    </>
+  );
   const slideCount = plan?.sections.reduce((n, s) => n + s.slides.length, 0) ?? 0;
   const bridges = plan ? countBridges(plan) : 0;
 
@@ -93,31 +142,17 @@ export function SectionFlow({
                   samePick(pick, sectionPick) && 'ring-2 ring-brand',
                 )}
               >
-                <button
-                  type="button"
-                  aria-pressed={samePick(pick, sectionPick)}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    toggle(sectionPick);
-                  }}
-                  className={cn(
-                    PICKABLE,
-                    'block w-full px-3 pt-2.5 pb-2 hover:bg-foreground/[0.04]',
-                  )}
-                >
+                {module(
+                  sectionPick,
+                  section,
                   <span className="flex items-center gap-1.5">
                     <span className="folio shrink-0">{pad2(i + 1)}</span>
                     <span className="min-w-0 flex-1 truncate text-[13px] font-semibold tracking-tight">
                       {section.name}
                     </span>
                     {kind !== 'plain' && <Badge kind={kind} />}
-                  </span>
-                  {section.bridge && (
-                    <span className="mt-1 block text-[11px] leading-snug text-muted-foreground">
-                      The listener lacked: {section.bridge}
-                    </span>
-                  )}
-                </button>
+                  </span>,
+                )}
                 <ul className="border-t border-hairline py-1">
                   {section.slides.length === 0 && (
                     <li className="px-3 py-1 text-[11.5px] text-muted-foreground">No slides</li>
@@ -125,36 +160,25 @@ export function SectionFlow({
                   {section.slides.map((slide) => {
                     const slideKind = kindOf(slide);
                     const slidePick: PlanPick = { section: section.name, slide: slide.title };
-                    const picked = samePick(pick, slidePick);
                     return (
-                      <li key={slide.title}>
-                        <button
-                          type="button"
-                          aria-pressed={picked}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggle(slidePick);
-                          }}
-                          className={cn(
-                            PICKABLE,
-                            'block w-full px-3 py-1 hover:bg-foreground/[0.05]',
-                            slideKind === 'bridge' && 'bg-amber-500/10',
-                            slideKind === 'new' && 'bg-sky-500/10',
-                            picked && 'bg-brand/10 shadow-[inset_2px_0_0_var(--brand)]',
-                          )}
-                        >
+                      <li
+                        key={slide.title}
+                        className={cn(
+                          KIND_ROW[slideKind],
+                          samePick(pick, slidePick) &&
+                            'bg-brand/10 shadow-[inset_2px_0_0_var(--brand)]',
+                        )}
+                      >
+                        {module(
+                          slidePick,
+                          slide,
                           <span className="flex items-center gap-1.5">
                             <span className="min-w-0 flex-1 truncate text-[12px]">
                               {slide.title}
                             </span>
                             {slideKind !== 'plain' && <Badge kind={slideKind} />}
-                          </span>
-                          {slide.bridge && (
-                            <span className="mt-0.5 block text-[10.5px] leading-snug text-muted-foreground">
-                              The listener lacked: {slide.bridge}
-                            </span>
-                          )}
-                        </button>
+                          </span>,
+                        )}
                       </li>
                     );
                   })}
@@ -190,40 +214,75 @@ export function SectionFlow({
           )}
         </div>
         {review && (
-          <div className="flex items-center gap-2.5">
-            <p className="text-right text-[11.5px] leading-snug">
-              <span className="font-medium text-brand">
-                {review.patch === null
-                  ? 'Waiting for your review'
-                  : `Patch ${review.patch} waits for your review`}
-              </span>
-              <span className="block text-muted-foreground">
-                Pick a section or slide and ask for a change in the chat.
-              </span>
-            </p>
-            <Button
-              size="sm"
-              variant="brand"
-              disabled={busy}
-              title={
-                busy
-                  ? 'Wait until the agent finishes its turn'
-                  : 'End the review: produce the assets and build the pages'
-              }
-              onClick={() => requestAgent({ text: START_BUILDING_PROMPT })}
-            >
-              <Hammer />
-              Start building
-            </Button>
-          </div>
+          <p className="text-right text-[11.5px] leading-snug">
+            <span className="font-medium text-brand">
+              {review.patch === null
+                ? 'Waiting for your review'
+                : `Patch ${review.patch} waits for your review`}
+            </span>
+            <span className="block text-muted-foreground">
+              Pick or comment on a section or slide to ask for a change.
+            </span>
+          </p>
+        )}
+        {plan && plan.sections.length > 0 && (
+          <Button
+            size="sm"
+            variant={commentMode ? 'secondary' : 'outline'}
+            aria-pressed={commentMode}
+            title="Leave a comment on a section or slide for the agent (C)"
+            onClick={() => {
+              if (commentMode) exitCommentMode();
+              else setMode('comment');
+              setNoteFor(null);
+            }}
+          >
+            <MessageSquare />
+            Comment
+          </Button>
+        )}
+        {review && (
+          <Button
+            size="sm"
+            variant="brand"
+            disabled={busy}
+            title={
+              busy
+                ? 'Wait until the agent finishes its turn'
+                : 'End the review: produce the assets and build the pages'
+            }
+            onClick={() => requestAgent({ text: START_BUILDING_PROMPT })}
+          >
+            <Hammer />
+            Start building
+          </Button>
         )}
       </div>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: a click on the empty background only drops the pick, which every picked item also does from the keyboard */}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: see above */}
-      <div className="min-h-0 flex-1 overflow-auto" onClick={() => onPick(null)}>
+      <div
+        className={cn('min-h-0 flex-1 overflow-auto', commentMode && 'cursor-crosshair')}
+        onClick={() => {
+          onPick(null);
+          setNoteFor(null);
+        }}
+      >
         {body}
       </div>
     </section>
+  );
+}
+
+function Badge({ kind }: { kind: Marked }) {
+  return (
+    <span
+      className={cn(
+        'shrink-0 rounded-[4px] border px-1 py-px text-[9.5px] font-medium uppercase leading-none tracking-[0.06em]',
+        KIND_BADGE[kind],
+      )}
+    >
+      {KIND_LABEL[kind]}
+    </span>
   );
 }
 
@@ -231,6 +290,97 @@ function Empty({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-full items-center justify-center px-6 text-center text-[12.5px] text-muted-foreground">
       {children}
+    </div>
+  );
+}
+
+function NoteBox({
+  slideId,
+  target,
+  comments,
+  busy,
+  onClose,
+}: {
+  slideId: string;
+  target: PlanPick;
+  comments: PlanComment[];
+  busy: boolean;
+  onClose: () => void;
+}) {
+  const [text, setText] = useState('');
+  const [saving, setSaving] = useState(false);
+  const run = async (work: () => Promise<void>, failed: string) => {
+    setSaving(true);
+    try {
+      await work();
+      return true;
+    } catch (err) {
+      toast.error(failed, { description: err instanceof Error ? err.message : undefined });
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+  const post = async () => {
+    const note = text.trim();
+    if (!note || busy || saving) return;
+    if (await run(() => addPlanComment(slideId, target, note), "Couldn't add the comment")) {
+      setText('');
+    }
+  };
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: only keeps a click inside the box from dropping the pick behind it
+    // biome-ignore lint/a11y/useKeyWithClickEvents: see above
+    <div
+      className="cursor-default border-t border-hairline bg-background px-2.5 py-2"
+      onClick={(e) => e.stopPropagation()}
+    >
+      {comments.map((comment) => (
+        <div key={comment.id} className="mb-1.5 flex items-start gap-1.5">
+          <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-[11.5px] leading-snug">
+            {comment.note}
+          </p>
+          <button
+            type="button"
+            aria-label="Delete comment"
+            disabled={saving || busy}
+            onClick={() =>
+              run(() => removePlanComment(slideId, comment.id), "Couldn't delete the comment")
+            }
+            className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-[4px] text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-3"
+          >
+            <Trash2 />
+          </button>
+        </div>
+      ))}
+      <textarea
+        // biome-ignore lint/a11y/noAutofocus: the box opens on the user's own click, to type at once
+        autoFocus
+        rows={2}
+        value={text}
+        maxLength={PLAN_COMMENT_MAX}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') onClose();
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void post();
+        }}
+        aria-label="Comment for the agent"
+        placeholder="Describe a change for the agent…"
+        className="block w-full resize-none rounded-[6px] border border-border bg-background px-2 py-1.5 text-[11.5px] leading-snug outline-none placeholder:text-muted-foreground/70 focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring/30"
+      />
+      <div className="mt-1.5 flex items-center justify-end gap-1.5">
+        {busy && (
+          <span className="mr-auto text-[10.5px] text-muted-foreground">
+            Wait until the agent finishes.
+          </span>
+        )}
+        <Button size="xs" variant="ghost" onClick={onClose}>
+          Close
+        </Button>
+        <Button size="xs" disabled={busy || saving || !text.trim()} onClick={() => void post()}>
+          Post
+        </Button>
+      </div>
     </div>
   );
 }

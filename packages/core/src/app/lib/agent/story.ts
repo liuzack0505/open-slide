@@ -79,6 +79,20 @@ export function usePlan(slideId: string | null): PlanView | null | undefined {
   return state.slideId === slideId ? state.plan : undefined;
 }
 
+export async function addPlanComment(
+  slideId: string,
+  target: { section: string; slide?: string },
+  text: string,
+): Promise<void> {
+  await request('/__story/comments', post({ slideId, ...target, text }));
+}
+
+export async function removePlanComment(slideId: string, id: string): Promise<void> {
+  await request(`/__story/comments/${id}?slideId=${encodeURIComponent(slideId)}`, {
+    method: 'DELETE',
+  });
+}
+
 // `sessionId` is the asking chat: only another chat's running turn locks the plan.
 export async function addPlanSources(
   slideId: string,

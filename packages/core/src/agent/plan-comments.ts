@@ -1,0 +1,71 @@
+export type PlanComment = { id: string; ts: string; note: string };
+
+export const PLAN_COMMENT_ID_RE = /^c-[a-f0-9]+$/;
+export const PLAN_COMMENT_MAX = 2000;
+
+const MARKER_RE =
+  /^<!--\s*@plan-comment\s+id="(c-[a-f0-9]+)"\s+ts="([^"]+)"\s+text="([A-Za-z0-9_-]+={0,2})"\s*-->\s*$/;
+const HEADING_RE = /^(##|###) (Section|Slide) — (.+?)(?:\s+\(patch \d+\))?\s*$/;
+
+function encode(note: string): string {
+  return Buffer.from(JSON.stringify({ note }), 'utf8').toString('base64url');
+}
+
+export function parsePlanCommentLine(line: string): PlanComment | null {
+  const m = MARKER_RE.exec(line);
+  if (!m) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(m[3], 'base64url').toString('utf8')) as {
+      note?: unknown;
+    };
+    return typeof payload.note === 'string' ? { id: m[1], ts: m[2], note: payload.note } : null;
+  } catch {
+    return null;
+  }
+}
+
+const markerLine = (c: PlanComment) =>
+  `<!-- @plan-comment id="${c.id}" ts="${c.ts}" text="${encode(c.note)}" -->`;
+
+function headingIndex(lines: string[], section: string, slide?: string): number {
+  let inSection = false;
+  for (let i = 0; i < lines.length; i++) {
+    const m = HEADING_RE.exec(lines[i]);
+    if (!m) continue;
+    if (m[2] === 'Section') {
+      inSection = m[3].trim() === section;
+      if (inSection && slide === undefined) return i;
+    } else if (inSection && slide !== undefined && m[3].trim() === slide) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// The marker goes on the first line under the heading, so it stays with its
+// section or slide when the agent moves the block.
+export function addPlanComment(
+  markdown: string,
+  target: { section: string; slide?: string },
+  note: string,
+  now = new Date(),
+): { markdown: string; comment: PlanComment } | null {
+  const lines = markdown.split('\n');
+  const at = headingIndex(lines, target.section, target.slide);
+  if (at < 0) return null;
+  const comment = {
+    id: `c-${Buffer.from(crypto.getRandomValues(new Uint8Array(4))).toString('hex')}`,
+    ts: now.toISOString(),
+    note,
+  };
+  lines.splice(at + 1, 0, markerLine(comment));
+  return { markdown: lines.join('\n'), comment };
+}
+
+export function removePlanComment(markdown: string, id: string): string | null {
+  const lines = markdown.split('\n');
+  const at = lines.findIndex((line) => parsePlanCommentLine(line.replace(/\r$/, ''))?.id === id);
+  if (at < 0) return null;
+  lines.splice(at, 1);
+  return lines.join('\n');
+}

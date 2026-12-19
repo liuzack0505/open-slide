@@ -16,7 +16,7 @@ export function systemPromptAppend(askInstruction: string): string {
   return [
     'You are running inside the open-slide dev server, driven from its in-app agent panel in the browser rather than a terminal.',
     'The workspace is an open-slide project: decks live under slides/<id>/index.tsx and the dev server hot-reloads every edit, so the user sees changes immediately.',
-    'Use the project skills: create-slide to draft a new deck, apply-comments to resolve @slide-comment markers left by the inspector, create-theme for themes, and slide-authoring as the technical reference before writing a page.',
+    'Use the project skills: create-slide to draft a new deck, apply-comments to resolve @slide-comment markers left by the inspector and @plan-comment markers left in the section flow, create-theme for themes, and slide-authoring as the technical reference before writing a page.',
     SLIDE_PLAN,
     PAGE_BY_PAGE,
     'Keep replies short and concrete: the panel is narrow. Prefer doing the work over describing it, and finish with a one-line summary of what changed.',
@@ -79,6 +79,11 @@ function contextLines(context: AgentTurnContext | undefined): string[] {
       `There are ${context.pendingComments} pending @slide-comment markers in this slide's source.`,
     );
   }
+  if (context.pendingPlanComments) {
+    lines.push(
+      `There are ${context.pendingPlanComments} pending @plan-comment markers in slides/${context.slideId}/plan/slide-plan.md, left by the user in the section flow.`,
+    );
+  }
   return lines;
 }
 
@@ -99,8 +104,12 @@ export function stripDeckSlug(text: string): string {
     .trimEnd();
 }
 
-export function applyCommentsPrompt(slideId: string): string {
-  return `Use the apply-comments skill to apply every pending @slide-comment marker in slides/${slideId}/index.tsx, then remove the markers.`;
+export function applyCommentsPrompt(slideId: string, planComments = 0): string {
+  const pages = `every pending @slide-comment marker in slides/${slideId}/index.tsx`;
+  if (!planComments) {
+    return `Use the apply-comments skill to apply ${pages}, then remove the markers.`;
+  }
+  return `Use the apply-comments skill to apply every pending comment on this deck: first the @plan-comment markers in slides/${slideId}/plan/slide-plan.md, then ${pages}. Remove each marker you apply.`;
 }
 
 const QUESTIONS_RE = /<open-slide-questions>([\s\S]*?)<\/open-slide-questions>/i;

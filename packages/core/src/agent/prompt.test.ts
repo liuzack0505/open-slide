@@ -45,6 +45,16 @@ describe('buildTurnPrompt', () => {
     expect(slide).toContain('<picked-slide>Why &lt;masks></picked-slide>');
   });
 
+  it('asks for plan comments before page comments', () => {
+    expect(applyCommentsPrompt('deck')).not.toContain('@plan-comment');
+    const both = applyCommentsPrompt('deck', 2);
+    expect(both.indexOf('@plan-comment')).toBeGreaterThan(-1);
+    expect(both.indexOf('@plan-comment')).toBeLessThan(both.indexOf('@slide-comment'));
+    expect(buildTurnPrompt('x', { slideId: 'deck', pendingPlanComments: 2 })).toContain(
+      '2 pending @plan-comment markers in slides/deck/plan/slide-plan.md',
+    );
+  });
+
   it('omits optional lines when absent', () => {
     const out = buildTurnPrompt('x', { slideId: 'deck', selection: null });
     expect(out).not.toContain('page ');

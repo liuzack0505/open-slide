@@ -14,13 +14,20 @@ import {
 } from '../../agent/brief.ts';
 import { addPickedHosts, replacePickedHosts } from '../../agent/picked-hosts.ts';
 import {
+  addPlanComment,
+  PLAN_COMMENT_ID_RE,
+  PLAN_COMMENT_MAX,
+  removePlanComment,
+} from '../../agent/plan-comments.ts';
+import {
   addPlanSources,
+  editPlan,
   planFile,
   readPlan,
   readPlanView,
   writePlanBrief,
 } from '../../agent/plan-file.ts';
-import { PLAN_LOCKED } from '../../agent/plan-lock.ts';
+import { PLAN_BUSY, PLAN_LOCKED } from '../../agent/plan-lock.ts';
 import { listClaudeSessions } from '../../agent/sessions.ts';
 import {
   closeSharedSsh,
@@ -45,6 +52,8 @@ import { type ApiContext, BodyTooLargeError, json, readBody } from './context.ts
 // GET  /__story/sessions?host=            → { sessions: ClaudeSession[], error? }
 // GET  /__story/brief?slideId=            → { brief, sections, exists }
 // GET  /__story/plan?slideId=             → { plan: PlanView | null }
+// POST   /__story/comments { slideId, section, slide?, text }  → { ok, id }
+// DELETE /__story/comments/:id?slideId=    → { ok }
 // POST /__story/sources { slideId, sources, sessionId? } → { ok }   appends to the plan's Sources
 // POST /__story/brief { slideId, brief, sessionId? }  → { ok, file }
 // Both POSTs answer 409 while a chat other than sessionId runs a turn on the deck.
@@ -167,6 +176,47 @@ export function registerStoryRoutes(server: ViteDevServer, ctx: ApiContext): voi
           await replacePickedHosts({ projectRoot: ctx.userCwd, slideId }, remoteHosts(brief));
           return json(res, 200, { ok: true, file: path.relative(ctx.userCwd, file) });
         }
+      }
+
+      const commentId = /^\/comments\/([^/]+)$/.exec(url.pathname)?.[1];
+      if (
+        (url.pathname === '/comments' && method === 'POST') ||
+        (commentId && method === 'DELETE')
+      ) {
+        const guard = validateMutationRequest(req, { requireJsonBody: method === 'POST' });
+        if (!guard.ok) return json(res, guard.status, { error: guard.error });
+        const body =
+          method === 'POST'
+            ? ((await readBody(req, 64 * 1024)) as Record<string, unknown>)
+            : { slideId: url.searchParams.get('slideId') };
+        const slideId = typeof body.slideId === 'string' ? body.slideId : '';
+        if (!SLIDE_ID_RE.test(slideId)) return json(res, 400, { error: 'invalid slide id' });
+        // A comment is a write into the plan, and the agent of any turn on
+        // this deck, the asking chat's too, may be rewriting it.
+        if (ctx.planLock.heldByOther(slideId, null)) {
+          return json(res, 409, { error: PLAN_BUSY });
+        }
+        const deckDir = path.join(ctx.slidesRoot, slideId);
+        recordWrite(planFile(deckDir));
+        if (commentId) {
+          if (!PLAN_COMMENT_ID_RE.test(commentId)) return json(res, 400, { error: 'invalid id' });
+          const removed = await editPlan(deckDir, (text) => removePlanComment(text, commentId));
+          return removed ? json(res, 200, { ok: true }) : json(res, 404, { error: 'not found' });
+        }
+        const section = typeof body.section === 'string' ? body.section : '';
+        const slide = typeof body.slide === 'string' ? body.slide : undefined;
+        const note = typeof body.text === 'string' ? body.text.trim() : '';
+        if (!section || !note) return json(res, 400, { error: 'missing section or text' });
+        if (note.length > PLAN_COMMENT_MAX) return json(res, 413, { error: 'comment too long' });
+        let id = '';
+        const added = await editPlan(deckDir, (text) => {
+          const result = addPlanComment(text, { section, slide }, note);
+          id = result?.comment.id ?? '';
+          return result?.markdown ?? null;
+        });
+        return added
+          ? json(res, 200, { ok: true, id })
+          : json(res, 404, { error: 'the plan no longer has this section or slide' });
       }
 
       if (url.pathname === '/sources' && method === 'POST') {

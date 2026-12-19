@@ -83,6 +83,14 @@ Field rules:
 - **Exact items**: `slide-plan-build` keeps the Title, every number and unit, table cell values, names, terms, metric labels and the Notes exactly as written.
 - A number that could not be traced is written `[TODO: verify]`.
 
+## Plan comments
+
+A line `<!-- @plan-comment id="c-<8hex>" ts="<ISO>" text="<base64url(JSON)>" -->` under a section or slide heading is a comment the user left there in the section flow. It is not part of the plan's content.
+
+- Only the section flow writes these lines, and only `apply-comments` removes them.
+- Every skill that rewrites or moves a block keeps its comment lines directly under the block's heading. When a block is removed, its comment lines go with it.
+- `slide-plan-build` ignores them.
+
 ## Native figure spec
 
 Used whenever the page should draw the figure itself in React/SVG (diagrams, flows, simple charts, tables, icon rows).

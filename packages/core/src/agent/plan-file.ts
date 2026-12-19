@@ -61,6 +61,19 @@ export async function readPlanView(deckDir: string): Promise<PlanView | null> {
   return { ...parsePlanStructure(text), built };
 }
 
+// Null when the deck has no plan or the plan no longer holds the target.
+export async function editPlan(
+  deckDir: string,
+  change: (markdown: string) => string | null,
+): Promise<boolean> {
+  const file = planFile(deckDir);
+  const text = await fs.readFile(file, 'utf8').catch(() => null);
+  const next = text === null ? null : change(text);
+  if (next === null) return false;
+  await fs.writeFile(file, next);
+  return true;
+}
+
 export async function addPlanSources(deckDir: string, sources: BriefSource[]): Promise<boolean> {
   const brief = await readPlanBrief(deckDir);
   if (!brief) return false;
