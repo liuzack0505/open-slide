@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PageTimes } from './page-timer';
-import type { Zoom } from './zoom';
+import type { ZoomView } from './zoom';
 
 export type PresenterState = {
   index: number;
@@ -10,8 +10,7 @@ export type PresenterState = {
   stepIndex: number;
   stepCount: number;
   pageTimes: PageTimes;
-  zoom: Zoom;
-  zoomGlide: boolean;
+  zoomView: ZoomView;
 };
 
 export type PresenterCommand =
@@ -22,7 +21,7 @@ export type PresenterCommand =
   | { type: 'request-state' }
   | { type: 'toggle-blackout'; mode: 'black' | 'white' }
   | { type: 'reset-timer' }
-  | { type: 'zoom'; zoom: Zoom; glide: boolean }
+  | { type: 'zoom'; view: ZoomView }
   | { type: 'switch-slide'; slideId: string };
 
 type Handler = (msg: PresenterCommand) => void;

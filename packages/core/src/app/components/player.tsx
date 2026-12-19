@@ -33,7 +33,7 @@ import {
 } from './present/use-presenter-channel';
 import { useTouchSwipe } from './present/use-touch-swipe';
 import { useZoomInput } from './present/use-zoom-input';
-import { clampZoom, isZoomed, NO_ZOOM, type Zoom, zoomForKey } from './present/zoom';
+import { clampZoom, isZoomed, NO_ZOOM_VIEW, type Zoom, zoomForKey } from './present/zoom';
 import { ZoomLayer } from './present/zoom-layer';
 import { SlideCanvas } from './slide-canvas';
 import { SlideTransitionLayer } from './slide-transition-layer';
@@ -41,6 +41,8 @@ import { SlideTransitionLayer } from './slide-transition-layer';
 const IDLE_HIDE_MS = 2000;
 const BAR_HOTZONE_PX = 160;
 const MOBILE_CHROME_HIDE_MS = 2200;
+
+type KeyboardLock = { lock?: (keys: string[]) => Promise<void>; unlock?: () => void };
 
 type Props = {
   pages: Page[];
@@ -115,7 +117,7 @@ export function Player({
         : foldPageTime(pageTimes, timedPage.index, now),
     );
   }
-  const [zoomView, setZoomView] = useState({ zoom: NO_ZOOM, glide: false });
+  const [zoomView, setZoomView] = useState(NO_ZOOM_VIEW);
   const zoom = zoomView.zoom;
   const zoomed = isZoomed(zoom);
   const applyZoom = useCallback((next: Zoom, glide: boolean) => {
@@ -126,7 +128,7 @@ export function Player({
   const [zoomedPage, setZoomedPage] = useState({ slideId, index });
   if (zoomedPage.slideId !== slideId || zoomedPage.index !== index) {
     setZoomedPage({ slideId, index });
-    if (zoomed) setZoomView({ zoom: NO_ZOOM, glide: false });
+    if (zoomed) setZoomView(NO_ZOOM_VIEW);
   }
   const zoomLayerRef = useRef<HTMLDivElement | null>(null);
   const cursorHiddenRef = useRef(false);
@@ -265,7 +267,7 @@ export function Player({
   }, [controls, isMobile, mobileChromeDeadline, mobileChromeVisible, overlayActive]);
 
   useEffect(() => {
-    if (overviewOpen) setZoomView({ zoom: NO_ZOOM, glide: false });
+    if (overviewOpen) setZoomView(NO_ZOOM_VIEW);
   }, [overviewOpen]);
 
   const zoomCursorRef = useZoomInput({
@@ -314,6 +316,24 @@ export function Player({
     };
   }, [windowed]);
 
+  // In fullscreen the browser takes Escape for itself and the page never
+  // sees it, so a blackout or a zoom could not be undone first. Holding the
+  // key hands it to the keydown handler below; a long press still leaves.
+  useEffect(() => {
+    if (windowed || !allowExit) return;
+    const keyboard = (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard;
+    if (!keyboard?.lock) return;
+    const hold = () => {
+      if (document.fullscreenElement) keyboard.lock?.(['Escape']).catch(() => {});
+    };
+    hold();
+    document.addEventListener('fullscreenchange', hold);
+    return () => {
+      document.removeEventListener('fullscreenchange', hold);
+      keyboard.unlock?.();
+    };
+  }, [windowed, allowExit]);
+
   useEffect(() => {
     if (!allowExit) return;
     const onFsChange = () => {
@@ -361,10 +381,9 @@ export function Player({
       stepIndex: stepAggregate.revealed,
       stepCount: stepAggregate.stepCount,
       pageTimes,
-      zoom,
-      zoomGlide: zoomView.glide,
+      zoomView,
     }),
-    [index, pages.length, blackout, startedAt, stepAggregate, pageTimes, zoom, zoomView.glide],
+    [index, pages.length, blackout, startedAt, stepAggregate, pageTimes, zoomView],
   );
   const presenterStateRef = useRef(presenterState);
   presenterStateRef.current = presenterState;
@@ -382,14 +401,23 @@ export function Player({
         setStartedAt(now);
         setPageTimes(createPageTimes(now));
       } else if (msg.type === 'zoom') {
-        applyZoom(msg.zoom, msg.glide);
+        if (!overviewOpen) applyZoom(msg.view.zoom, msg.view.glide);
       } else if (msg.type === 'request-state') {
         send({ type: 'state', state: presenterStateRef.current });
       } else if (msg.type === 'switch-slide') {
         if (msg.slideId !== slideId) onSwitchSlide?.(msg.slideId);
       }
     },
-    [goNext, goPrev, handleIndexChange, pages.length, slideId, onSwitchSlide, applyZoom],
+    [
+      goNext,
+      goPrev,
+      handleIndexChange,
+      pages.length,
+      slideId,
+      onSwitchSlide,
+      applyZoom,
+      overviewOpen,
+    ],
   );
 
   const channel = usePresenterChannel(slideId ?? '__none__', (msg) => {
@@ -427,8 +455,8 @@ export function Player({
         setBlackout(null);
         return;
       }
-      const at = cursorHiddenRef.current ? undefined : (zoomCursorRef.current ?? undefined);
-      const nextZoom = zoomForKey(e, zoom, at);
+      const cursor = cursorHiddenRef.current ? undefined : (zoomCursorRef.current ?? undefined);
+      const nextZoom = zoomForKey(e, zoom, cursor);
       if (nextZoom) {
         e.preventDefault();
         applyZoom(nextZoom, true);
@@ -535,7 +563,8 @@ export function Player({
     controls &&
     !isMobile &&
     (laser || keyboardDriven || (idle && !overlayActive && !pointerNearBottom));
-  cursorHiddenRef.current = hideCursor;
+  // The laser hides the cursor but its dot still marks where the presenter points.
+  cursorHiddenRef.current = hideCursor && !laser;
 
   return (
     <div
@@ -551,7 +580,7 @@ export function Player({
         <SlideCanvas flat design={design}>
           {/* Keyed per deck so a presenter-driven deck switch cuts instead of
             animating a transition between two unrelated decks. */}
-          <ZoomLayer ref={zoomLayerRef} zoom={zoom} glide={zoomView.glide}>
+          <ZoomLayer ref={zoomLayerRef} view={zoomView}>
             <SlideTransitionLayer
               key={slideId}
               pages={pages}

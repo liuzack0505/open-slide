@@ -43,7 +43,14 @@ import {
   usePresenterChannel,
 } from '../components/present/use-presenter-channel';
 import { useZoomInput } from '../components/present/use-zoom-input';
-import { clampZoom, isZoomed, NO_ZOOM, type Zoom, zoomForKey } from '../components/present/zoom';
+import {
+  clampZoom,
+  isZoomed,
+  NO_ZOOM_VIEW,
+  type Zoom,
+  type ZoomView,
+  zoomForKey,
+} from '../components/present/zoom';
 import { ZoomLayer } from '../components/present/zoom-layer';
 import { PreviewStepHost } from '../components/preview-step-host';
 import { SlideCanvas } from '../components/slide-canvas';
@@ -76,6 +83,8 @@ export function Presenter() {
   const [pausedElapsed, setPausedElapsed] = useState<number | null>(null);
   const [hasProjection, setHasProjection] = useState(false);
   const requestedRef = useRef(false);
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const t = useLocale();
   const [, setWarmedTick] = useState(0);
   const handleAssetsWarmed = useCallback(() => {
@@ -87,7 +96,7 @@ export function Presenter() {
   // waits for the projection, and its echo of an earlier position cannot pull
   // the view back: what the projection says is taken once this window's own
   // input has been quiet for a moment, and at once on a page change.
-  const [zoomView, setZoomView] = useState({ zoom: NO_ZOOM, glide: false });
+  const [zoomView, setZoomView] = useState(NO_ZOOM_VIEW);
   const zoomDrivenAtRef = useRef(0);
   const zoomIndexRef = useRef(-1);
   const zoomEchoTimerRef = useRef<number | undefined>(undefined);
@@ -99,11 +108,13 @@ export function Presenter() {
     if (msg.type === 'state') {
       setState(msg.state);
       setHasProjection(true);
-      const heard = { zoom: clampZoom(msg.state.zoom ?? NO_ZOOM), glide: msg.state.zoomGlide };
+      // A projection tab still running older code sends no zoom at all.
+      const shown = msg.state.zoomView ?? NO_ZOOM_VIEW;
+      const fromProjection: ZoomView = { zoom: clampZoom(shown.zoom), glide: shown.glide };
       const wait = zoomDrivenAtRef.current + ZOOM_ECHO_MS - performance.now();
       window.clearTimeout(zoomEchoTimerRef.current);
-      if (wait <= 0 || msg.state.index !== zoomIndexRef.current) setZoomView(heard);
-      else zoomEchoTimerRef.current = window.setTimeout(() => setZoomView(heard), wait);
+      if (wait <= 0 || msg.state.index !== zoomIndexRef.current) setZoomView(fromProjection);
+      else zoomEchoTimerRef.current = window.setTimeout(() => setZoomView(fromProjection), wait);
       zoomIndexRef.current = msg.state.index;
     }
   });
@@ -119,7 +130,10 @@ export function Presenter() {
     if (state) setLocalStart(state.startedAt);
     setLocalPageTimes(createPageTimes(Date.now()));
     setState(null);
-    setZoomView({ zoom: NO_ZOOM, glide: false });
+    setZoomView(NO_ZOOM_VIEW);
+    window.clearTimeout(zoomEchoTimerRef.current);
+    zoomDrivenAtRef.current = 0;
+    zoomIndexRef.current = -1;
     setHasProjection(false);
     requestedRef.current = false;
   }
@@ -151,7 +165,7 @@ export function Presenter() {
     (next: Zoom, glide: boolean) => {
       zoomDrivenAtRef.current = performance.now();
       setZoomView({ zoom: next, glide });
-      send({ type: 'zoom', zoom: next, glide });
+      send({ type: 'zoom', view: { zoom: next, glide } });
     },
     [send],
   );
@@ -180,6 +194,13 @@ export function Presenter() {
       // The deck-switcher menu owns its own arrow-key navigation.
       if (e.defaultPrevented) return;
       if (isTypingTarget(e.target)) return;
+      // Same order as the projection: Escape clears a blackout before a zoom.
+      const blackoutOn = stateRef.current?.blackout ?? null;
+      if (e.key === 'Escape' && blackoutOn) {
+        e.preventDefault();
+        send({ type: 'toggle-blackout', mode: blackoutOn });
+        return;
+      }
       const nextZoom = zoomForKey(e, zoomView.zoom, zoomCursorRef.current ?? undefined);
       if (nextZoom) {
         e.preventDefault();
@@ -208,7 +229,7 @@ export function Presenter() {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('pointerdown', onPointerDown);
     };
-  }, [goNext, goPrev, toggleBlack, toggleWhite, zoomView.zoom, driveZoom, zoomCursorRef]);
+  }, [goNext, goPrev, toggleBlack, toggleWhite, zoomView.zoom, driveZoom, zoomCursorRef, send]);
 
   if (error && !slide) {
     return (
@@ -332,7 +353,7 @@ export function Presenter() {
                 )}
               >
                 <SlideCanvas flat design={slide.design}>
-                  <ZoomLayer ref={zoomLayerRef} zoom={zoomView.zoom} glide={zoomView.glide}>
+                  <ZoomLayer ref={zoomLayerRef} view={zoomView}>
                     <SlidePageProvider index={index} total={total}>
                       <PreviewStepHost revealed={stepIndex}>
                         <SafePage page={CurrentPage} />

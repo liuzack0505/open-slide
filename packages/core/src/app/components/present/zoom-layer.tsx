@@ -1,16 +1,15 @@
 import type { ReactNode, Ref } from 'react';
 import { CANVAS_HEIGHT, CANVAS_WIDTH } from '../../lib/sdk';
 import { usePrefersReducedMotion } from '../../lib/use-prefers-reduced-motion';
-import { isZoomed, ZOOM_GLIDE_MS, type Zoom, zoomTransform } from './zoom';
+import { isZoomed, ZOOM_GLIDE_MS, type ZoomView, zoomTransform } from './zoom';
 
 type Props = {
-  zoom: Zoom;
-  glide: boolean;
+  view: ZoomView;
   children: ReactNode;
   ref?: Ref<HTMLDivElement>;
 };
 
-export function ZoomLayer({ zoom, glide, children, ref }: Props) {
+export function ZoomLayer({ view: { zoom, glide }, children, ref }: Props) {
   const reducedMotion = usePrefersReducedMotion();
   return (
     <div

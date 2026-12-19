@@ -1,9 +1,13 @@
 export type Zoom = { scale: number; cx: number; cy: number };
 export type ViewPoint = { x: number; y: number };
+export type ZoomView = { zoom: Zoom; glide: boolean };
 
 export const MAX_ZOOM = 8;
-export const ZOOM_KEY_STEP = 1.5;
-export const ZOOM_TOGGLE_SCALE = 2;
+const ZOOM_KEY_STEP = 1.5;
+const ZOOM_TOGGLE_SCALE = 2;
+// Below this a zoom is the full page: repeated steps in and out do not land
+// on exactly 1.
+const FULL_PAGE_SCALE = 1.001;
 export const ZOOM_GLIDE_MS = 200;
 const PAN_KEY_STEP = 0.25;
 const VIEW_CENTER: ViewPoint = { x: 0.5, y: 0.5 };
@@ -11,14 +15,15 @@ const VIEW_CENTER: ViewPoint = { x: 0.5, y: 0.5 };
 // cx and cy are the page point at the centre of the view, as fractions of the
 // page, so two windows of different sizes show the same region.
 export const NO_ZOOM: Zoom = { scale: 1, cx: 0.5, cy: 0.5 };
+export const NO_ZOOM_VIEW: ZoomView = { zoom: NO_ZOOM, glide: false };
 
-export const isZoomed = (zoom: Zoom) => zoom.scale > 1.001;
+export const isZoomed = (zoom: Zoom) => zoom.scale > FULL_PAGE_SCALE;
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 
 export function clampZoom(zoom: Zoom): Zoom {
   const scale = clamp(Number.isFinite(zoom.scale) ? zoom.scale : 1, 1, MAX_ZOOM);
-  if (scale <= 1.001) return NO_ZOOM;
+  if (scale <= FULL_PAGE_SCALE) return NO_ZOOM;
   const half = 0.5 / scale;
   return {
     scale,
@@ -46,12 +51,9 @@ export function panBy(zoom: Zoom, dx: number, dy: number): Zoom {
   });
 }
 
-export function sameZoom(a: Zoom, b: Zoom): boolean {
-  return a.scale === b.scale && a.cx === b.cx && a.cy === b.cy;
-}
-
 type ZoomKey = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'altKey' | 'ctrlKey' | 'metaKey'>;
 
+// An arrow shows what lies in its direction, so the page moves the other way.
 const PAN_KEYS: Record<string, [number, number]> = {
   ArrowLeft: [1, 0],
   ArrowRight: [-1, 0],
@@ -64,7 +66,7 @@ const PAN_KEYS: Record<string, [number, number]> = {
 export function zoomForKey(e: ZoomKey, zoom: Zoom, at?: ViewPoint): Zoom | null {
   if (e.altKey || e.ctrlKey || e.metaKey) return null;
   if (e.key === '+' || e.key === '=') return zoomAt(zoom, zoom.scale * ZOOM_KEY_STEP, at);
-  if (e.key === '-' || e.key === '_') return zoomAt(zoom, zoom.scale / ZOOM_KEY_STEP, at);
+  if (e.key === '-') return zoomAt(zoom, zoom.scale / ZOOM_KEY_STEP, at);
   if (e.key === 'z' || e.key === 'Z') {
     return isZoomed(zoom) ? NO_ZOOM : zoomAt(zoom, ZOOM_TOGGLE_SCALE, at);
   }

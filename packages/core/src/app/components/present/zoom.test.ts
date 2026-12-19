@@ -87,6 +87,7 @@ describe('zoomForKey', () => {
   it('takes Escape only while zoomed', () => {
     expect(zoomForKey(key('Escape'), { scale: 2, cx: 0.5, cy: 0.5 })).toEqual(NO_ZOOM);
     expect(zoomForKey(key('Escape'), NO_ZOOM)).toBeNull();
+    expect(zoomForKey(key('_'), { scale: 2, cx: 0.5, cy: 0.5 })).toBeNull();
   });
 
   it('leaves the browser its own zoom keys', () => {

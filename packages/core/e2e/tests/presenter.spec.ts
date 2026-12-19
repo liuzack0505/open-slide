@@ -249,4 +249,18 @@ test.describe('presenter view', () => {
     await expect.poll(() => transform(popup)).not.toBe(before);
     await expect.poll(() => transform(page)).toBe(await transform(popup));
   });
+
+  test('a presenter window opened on a zoomed page shows that zoom', async ({ page, context }) => {
+    await openSlide(page, 'alpha');
+    await enterPlayMode(page);
+    await page.keyboard.press('z');
+    await expect(page.locator('[data-osd-zoom]')).toHaveCount(1);
+
+    const popupPromise = context.waitForEvent('page');
+    await page.keyboard.press('p');
+    const popup = await popupPromise;
+    await expect(popup.locator('[data-osd-zoom]')).toHaveAttribute('data-osd-zoom', '2.000', {
+      timeout: 30_000,
+    });
+  });
 });
