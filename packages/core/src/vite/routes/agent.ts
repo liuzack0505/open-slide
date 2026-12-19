@@ -51,6 +51,8 @@ import { detectPackageManager } from './update.ts';
 // POST   /__agent/sessions/:id/respond        { itemId, answers? | allow? | cancel?, context?, permissionMode?, model?, effort? } → { ok }
 // Turn progress streams as the `open-slide:agent` HMR event.
 
+const PLAN_NAME_MAX = 200;
+
 function parseContext(raw: unknown): AgentTurnContext | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const r = raw as Record<string, unknown>;
@@ -76,6 +78,18 @@ function parseContext(raw: unknown): AgentTurnContext | undefined {
         column: Math.max(0, Math.floor(s.column)),
         tagName: typeof s.tagName === 'string' ? s.tagName.slice(0, 32) : 'element',
         text: typeof s.text === 'string' ? s.text.slice(0, 120) : '',
+      };
+    }
+  }
+  const pick = r.planPick;
+  if (pick && typeof pick === 'object') {
+    const p = pick as Record<string, unknown>;
+    if (typeof p.section === 'string' && p.section.trim()) {
+      ctx.planPick = {
+        section: p.section.slice(0, PLAN_NAME_MAX),
+        ...(typeof p.slide === 'string' && p.slide.trim()
+          ? { slide: p.slide.slice(0, PLAN_NAME_MAX) }
+          : {}),
       };
     }
   }

@@ -13,7 +13,13 @@ import {
   withReadyBy,
 } from '../../agent/brief.ts';
 import { addPickedHosts, replacePickedHosts } from '../../agent/picked-hosts.ts';
-import { addPlanSources, planFile, readPlan, writePlanBrief } from '../../agent/plan-file.ts';
+import {
+  addPlanSources,
+  planFile,
+  readPlan,
+  readPlanView,
+  writePlanBrief,
+} from '../../agent/plan-file.ts';
 import { PLAN_LOCKED } from '../../agent/plan-lock.ts';
 import { listClaudeSessions } from '../../agent/sessions.ts';
 import {
@@ -38,6 +44,7 @@ import { type ApiContext, BodyTooLargeError, json, readBody } from './context.ts
 // GET  /__story/ls?host=&path=            → { path, entries, children, error? }
 // GET  /__story/sessions?host=            → { sessions: ClaudeSession[], error? }
 // GET  /__story/brief?slideId=            → { brief, sections, exists }
+// GET  /__story/plan?slideId=             → { plan: PlanView | null }
 // POST /__story/sources { slideId, sources, sessionId? } → { ok }   appends to the plan's Sources
 // POST /__story/brief { slideId, brief, sessionId? }  → { ok, file }
 // Both POSTs answer 409 while a chat other than sessionId runs a turn on the deck.
@@ -115,6 +122,12 @@ export function registerStoryRoutes(server: ViteDevServer, ctx: ApiContext): voi
             error: (err as Error).message,
           });
         }
+      }
+
+      if (url.pathname === '/plan' && method === 'GET') {
+        const slideId = url.searchParams.get('slideId') ?? '';
+        if (!SLIDE_ID_RE.test(slideId)) return json(res, 400, { error: 'invalid slide id' });
+        return json(res, 200, { plan: await readPlanView(path.join(ctx.slidesRoot, slideId)) });
       }
 
       if (url.pathname === '/brief') {
