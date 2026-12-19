@@ -1,8 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { SLIDE_ID_RE } from '../editing/slide-ops.ts';
+import { assetImportPath, GLOBAL_SCOPE } from './asset-paths.ts';
 
-export const GLOBAL_SCOPE = '@global';
+export { assetImportPath, GLOBAL_SCOPE };
 export const ASSET_MAX_BYTES = 25 * 1024 * 1024;
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: explicit control-char block list for filename safety
@@ -72,11 +73,6 @@ export function validateAssetDir(v: unknown): string | null {
   if (v === null || v === undefined || v === '') return '';
   if (typeof v !== 'string' || v.length > ASSET_DIR_MAX_LENGTH) return null;
   return v.split('/').every(isAssetFolderName) ? v : null;
-}
-
-export function assetImportPath(scope: string, dir: string, name: string): string {
-  const rel = dir ? `${dir}/${name}` : name;
-  return scope === GLOBAL_SCOPE ? `@assets/${rel}` : `./assets/${rel}`;
 }
 
 function resolveAssetsDir(slidesRoot: string, slideId: string): string | null {

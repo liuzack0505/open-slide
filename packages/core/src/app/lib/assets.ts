@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { assetImportPath, GLOBAL_SCOPE } from '../../files/asset-paths';
 import { changedSlideIds } from './slides';
 
-export const GLOBAL_ASSET_SCOPE = '@global';
+export const GLOBAL_ASSET_SCOPE = GLOBAL_SCOPE;
+
+export { assetImportPath };
 
 export type AssetEntry = {
   name: string;
@@ -17,19 +20,14 @@ export type AssetFolder = { name: string; count: number };
 
 export type UploadOptions = { overwrite?: boolean };
 
-export function assetImportPath(scope: string, dir: string, name: string): string {
-  const rel = dir ? `${dir}/${name}` : name;
-  return scope === GLOBAL_ASSET_SCOPE ? `@assets/${rel}` : `./assets/${rel}`;
-}
-
 function assetEndpoint(
   slideId: string,
   dir: string,
   name?: string,
-  params: Record<string, string> = {},
+  { params = {}, usages = false }: { params?: Record<string, string>; usages?: boolean } = {},
 ): string {
   const query = new URLSearchParams(dir ? { ...params, dir } : params).toString();
-  const file = name === undefined ? '' : `/${encodeURIComponent(name)}`;
+  const file = name === undefined ? '' : `/${encodeURIComponent(name)}${usages ? '/usages' : ''}`;
   return `/__assets/${slideId}${file}${query ? `?${query}` : ''}`;
 }
 
@@ -54,7 +52,7 @@ export async function uploadAsset(
   dir = '',
 ): Promise<Response> {
   const params: Record<string, string> = opts.overwrite ? { overwrite: '1' } : {};
-  return fetch(assetEndpoint(slideId, dir, file.name, params), {
+  return fetch(assetEndpoint(slideId, dir, file.name, { params }), {
     method: 'POST',
     headers: {
       'content-type': file.type || 'application/octet-stream',
@@ -88,8 +86,7 @@ export async function listAssetUsages(
   name: string,
   dir = '',
 ): Promise<AssetUsage[]> {
-  const query = dir ? `?dir=${encodeURIComponent(dir)}` : '';
-  const res = await fetch(`/__assets/${slideId}/${encodeURIComponent(name)}/usages${query}`);
+  const res = await fetch(assetEndpoint(slideId, dir, name, { usages: true }));
   if (!res.ok) return [];
   const data = (await res.json().catch(() => null)) as { usages?: AssetUsage[] } | null;
   return data?.usages ?? [];

@@ -174,8 +174,8 @@ export function AssetView({ slideId }: Props) {
   const lockedToGlobal = slideId === null;
   const [scope, setScope] = useState<Scope>(lockedToGlobal ? 'global' : 'slide');
   const effectiveSlideId = scope === 'global' || slideId === null ? GLOBAL_ASSET_SCOPE : slideId;
-  const [place, setPlace] = useState({ scopeId: effectiveSlideId, dir: '' });
-  const dir = place.scopeId === effectiveSlideId ? place.dir : '';
+  const [openFolder, setOpenFolder] = useState({ scopeId: effectiveSlideId, dir: '' });
+  const dir = openFolder.scopeId === effectiveSlideId ? openFolder.dir : '';
   const { assets, folders, loading, available, upload, rename, remove } = useAssets(
     effectiveSlideId,
     dir,
@@ -215,10 +215,14 @@ export function AssetView({ slideId }: Props) {
     const search = deferredQuery.trim().toLowerCase();
     return search ? folders.filter((f) => f.name.toLowerCase().includes(search)) : folders;
   }, [folders, deferredQuery]);
-  const existingNames = useMemo(() => new Set(assets.map((asset) => asset.name)), [assets]);
+  // A folder can carry a file's name, and a file cannot be written over it.
+  const existingNames = useMemo(
+    () => new Set([...assets, ...folders].map((entry) => entry.name)),
+    [assets, folders],
+  );
 
   const openDir = (next: string) => {
-    setPlace({ scopeId: effectiveSlideId, dir: next });
+    setOpenFolder({ scopeId: effectiveSlideId, dir: next });
     setRenaming(null);
     setQuery('');
   };
