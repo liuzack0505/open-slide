@@ -73,7 +73,7 @@ Field rules:
 
 - **Names are the addresses.** Sections and slides carry no numbers; their order is their order in the file. Section names are unique in the plan, and slide titles are unique within a section, so "section / title" names exactly one slide.
 - **Origin mark.** A heading with no mark comes from the original plan. `slide-patch` adds ` (patch <n>)` to the heading of a section it added, and to the heading of a slide it added or last changed inside an older section. The mark is not part of the name or the title.
-- **Bridge.** A section or slide the agent proposes to close a gap carries a `Bridge:` line, the first line under its heading, saying in one line what the listener lacked. A bridge section marks the section, not its slides. The line exists only while the review waits: when the review ends every `Bridge:` line is deleted and the bridge is plain content. `slide-plan-build` never sees one.
+- **Bridge.** A section or slide the agent proposes to close a gap carries a `Bridge:` line under its heading, before the preamble or the first field and after any comment lines, saying in one line what the listener lacked. A bridge section marks the section, not its slides. The line exists only while the review waits: when the review ends every `Bridge:` line is deleted and the bridge is plain content. `slide-plan-build` never sees one.
 - **Title** is a short noun phrase naming what the slide introduces, never a full sentence.
 - The plan says **what** a slide is about, never **where** things go. Positions, sizes, arrangement and colors belong to `slide-plan-build`.
 - **Split**: the slide is divided over several pages because one cannot show it comfortably. The parts share one title, one message and one set of Notes.
@@ -82,6 +82,14 @@ Field rules:
 - **Notes** go into the `notes` export word for word, and hold the complete detail: everything in On-slide content is also said here, in full.
 - **Exact items**: `slide-plan-build` keeps the Title, every number and unit, table cell values, names, terms, metric labels and the Notes exactly as written.
 - A number that could not be traced is written `[TODO: verify]`.
+
+## Plan comments
+
+A line `<!-- @plan-comment id="c-<8hex>" ts="<ISO>" text="<base64url(JSON)>" -->` under a section or slide heading is a comment the user left there in the section flow. It is not part of the plan's content.
+
+- Only open-slide writes these lines, when the user posts, edits or deletes a comment in the section flow, and `apply-comments` removes the ones it applied. No other skill adds or removes one.
+- Every skill that rewrites or moves a block keeps its comment lines as the first lines under the block's heading. When a block is removed, its comment lines go with it.
+- `slide-plan-build` ignores them.
 
 ## Native figure spec
 

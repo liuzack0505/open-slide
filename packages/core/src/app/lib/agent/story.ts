@@ -60,12 +60,21 @@ export function usePlan(slideId: string | null): PlanView | null | undefined {
     { slideId, plan: undefined },
   );
   useEffect(() => {
-    if (!slideId || !import.meta.env.DEV) return;
+    if (!slideId) return;
+    // Outside the dev server there is no plan to ask for, and a failed request
+    // must not leave the deck waiting on a plan that never arrives.
+    if (!import.meta.env.DEV) {
+      setState({ slideId, plan: null });
+      return;
+    }
     let live = true;
     const load = () =>
       request<{ plan: PlanView | null }>(`/__story/plan?slideId=${encodeURIComponent(slideId)}`)
         .then((r) => live && setState({ slideId, plan: r.plan }))
-        .catch(() => {});
+        .catch(
+          () =>
+            live && setState((prev) => (prev.plan === undefined ? { slideId, plan: null } : prev)),
+        );
     void load();
     const onChange = (data: { slideId?: string } | undefined) => {
       if (data?.slideId === slideId) void load();
@@ -77,6 +86,24 @@ export function usePlan(slideId: string | null): PlanView | null | undefined {
     };
   }, [slideId]);
   return state.slideId === slideId ? state.plan : undefined;
+}
+
+export async function addPlanComment(
+  slideId: string,
+  target: { section: string; slide?: string },
+  text: string,
+): Promise<void> {
+  await request('/__story/comments', post({ slideId, ...target, text }));
+}
+
+export async function updatePlanComment(slideId: string, id: string, text: string): Promise<void> {
+  await request(`/__story/comments/${id}`, { ...post({ slideId, text }), method: 'PUT' });
+}
+
+export async function removePlanComment(slideId: string, id: string): Promise<void> {
+  await request(`/__story/comments/${id}?slideId=${encodeURIComponent(slideId)}`, {
+    method: 'DELETE',
+  });
 }
 
 // `sessionId` is the asking chat: only another chat's running turn locks the plan.

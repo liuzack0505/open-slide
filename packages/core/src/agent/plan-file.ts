@@ -61,6 +61,31 @@ export async function readPlanView(deckDir: string): Promise<PlanView | null> {
   return { ...parsePlanStructure(text), built };
 }
 
+const planEdits = new Map<string, Promise<unknown>>();
+
+// Edits to one plan run one after another: two comments posted together
+// would otherwise both read the same text and the second write would drop
+// the first.
+export function editPlan(
+  deckDir: string,
+  change: (markdown: string) => string | null,
+): Promise<boolean> {
+  const file = planFile(deckDir);
+  const edit = (planEdits.get(file) ?? Promise.resolve()).then(async () => {
+    const text = await fs.readFile(file, 'utf8').catch(() => null);
+    const next = text === null ? null : change(text);
+    if (next === null) return false;
+    await fs.writeFile(file, next);
+    return true;
+  });
+  const settled = edit.catch(() => {});
+  planEdits.set(file, settled);
+  void settled.then(() => {
+    if (planEdits.get(file) === settled) planEdits.delete(file);
+  });
+  return edit;
+}
+
 export async function addPlanSources(deckDir: string, sources: BriefSource[]): Promise<boolean> {
   const brief = await readPlanBrief(deckDir);
   if (!brief) return false;

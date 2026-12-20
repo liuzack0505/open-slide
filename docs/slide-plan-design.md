@@ -15,10 +15,10 @@ Words: [`story-decks/CONTEXT.md`](story-decks/CONTEXT.md). Decisions:
 | "Story deck from my results" in the agent panel | brief form |
 | `/slide-plan …` or plain language ("plan my slides from my results") with an incomplete brief | agent replies with an `<open-slide-brief>` block → panel renders the brief form, pre-filled |
 | Brief complete (form submitted, or the message already has everything) | `slide-plan` runs |
-| "Patch the plan" in the agent panel, or its chip above the composer (a deck whose `plan/slide-plan.md` has sections) | patch form → `/slide-patch` |
+| "Patch the plan" in the agent panel, or its chip above the composer (a deck whose `plan/slide-plan.md` has sections; the chip is hidden while a review waits) | patch form → `/slide-patch` |
 | `/slide-patch …` or a content change on a deck that has `plan/slide-plan.md` | `slide-patch` runs |
 | A look change on any deck | built-in: inspector, visual editor, `slide-authoring` |
-| "Section flow" in the top bar, beside Slide and Assets (a deck that has a plan) | section flow |
+| "Section flow" in the top bar, beside Slide and Assets (a deck whose plan has sections) | section flow |
 | The agent stops for a review | section flow opens once; its button shows a dot while the review waits |
 | "Start building" in the section flow, or saying so in chat | the review ends; production and the build run |
 | "Apply comments" chip above the composer | `apply-comments` runs over page and plan comments |
@@ -92,7 +92,7 @@ it (Full Access and Codex never ask). So the server refuses, with "wait until it
 finishes" (409), what would start a second plan writer from another chat: the
 brief and patch forms' writes (`POST /__story/brief`, `/__story/sources`, which
 carry the asking chat's id) and a message starting with `/slide-plan`,
-`/slide-plan-build` or `/slide-patch`. The asking chat's own turn never locks it
+`/slide-plan-build` or `/slide-patch`, and the message "Start building". The asking chat's own turn never locks it
 out. A plain-language request that leads the agent into a plan skill is not
 caught. If the patch is not sent after its sources were added, a toast says why;
 the sources stay in the header.
@@ -114,12 +114,14 @@ Planning always stops once the plan is written, before production
   even when plan comments wait; they stay on their sections for a later apply.
 - When the user drops a section, slide or bridge, the agent obeys, repairs the
   neighbors, and lists in its final message each gap the removal left open.
-- While the agent waits, the panel shows "Waiting for your review" and the
-  time the deck would be ready if the build started now.
+- While the agent waits, the panel shows a "Waiting for your review" chip that
+  opens the section flow. The agent's review message says when the deck would
+  be ready if the build started now; open-slide cannot know that time itself.
 
 ## Section flow
 
-A third view beside Slide and Assets, shown only on a deck that has a plan. It
+A third view beside Slide and Assets, shown only on a deck whose plan has
+sections (a plan that holds only the brief has nothing to show). It
 takes the place of the thumbnail rail and the page area; the agent panel stays.
 The deck opens on it when a review waits or no page is built yet.
 
@@ -135,7 +137,8 @@ The deck opens on it when a review waits or no page is built yet.
   composer and goes with the next message, naming the section, or the section
   and slide title, as the plan has them.
 - **Comment.** With Comment on, a click opens a note box on the section or
-  slide. Posting saves the comment at once.
+  slide. Posting saves the comment at once. A count on the module opens its
+  comments, where each can be edited or deleted, as a page comment can.
 
 ### Plan comments
 
@@ -150,14 +153,15 @@ Aligned with page comments (`apply-comments`):
 - One chip above the composer counts both kinds; one click applies both and
   gives one report. Plan comments go first, since a plan change can rebuild a
   page that carries a comment.
-- `apply-comments` reads and removes the markers and never changes the plan
-  itself. It passes all plan comments together: a plan revision while a review
+- `apply-comments` reads the markers, removes the ones it applied, and never
+  changes the plan's content itself. It passes all plan comments together: a plan revision while a review
   waits (then back to review), one `/slide-patch` on a built deck.
 - On a story deck, a page comment that asks for a content change (what a page
   says, its assets, pages added or removed) joins the same `/slide-patch`; a
   look note is edited directly as before. Decks without a plan are unchanged.
-- Posting a plan comment writes the plan, so it is refused with "wait until it
-  finishes" while a turn runs on the deck (plan lock).
+- Posting, editing or deleting a plan comment writes the plan, so each is
+  refused with "wait until it finishes" while a turn runs on the deck (plan
+  lock).
 
 ## Assets view
 

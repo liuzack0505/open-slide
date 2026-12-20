@@ -77,7 +77,6 @@ export function AgentPanel({
 }: {
   context: AgentTurnContext;
   onClose: () => void;
-  // Set while the deck's plan waits for the user's review.
   review?: { onOpen: () => void } | null;
 }) {
   const t = useLocale();
@@ -285,7 +284,8 @@ export function AgentPanel({
     [session, t],
   );
 
-  const pendingComments = context.pendingComments ?? 0;
+  const planComments = context.pendingPlanComments ?? 0;
+  const pendingComments = (context.pendingComments ?? 0) + planComments;
 
   const chips: ReactNode = context.slideId ? (
     <>
@@ -321,7 +321,7 @@ export function AgentPanel({
           onClick={
             running
               ? undefined
-              : () => context.slideId && send(applyCommentsPrompt(context.slideId))
+              : () => context.slideId && send(applyCommentsPrompt(context.slideId, planComments))
           }
         >
           {format(plural(pendingComments, t.agent.pendingComments), { count: pendingComments })} ·{' '}
@@ -468,7 +468,9 @@ export function AgentPanel({
               pendingComments={pendingComments}
               hasSlide={Boolean(context.slideId)}
               onCreate={createDeck}
-              onApply={() => context.slideId && send(applyCommentsPrompt(context.slideId))}
+              onApply={() =>
+                context.slideId && send(applyCommentsPrompt(context.slideId, planComments))
+              }
               onTheme={() => send(CREATE_THEME_PROMPT, { fresh: true })}
               onEdit={() => textareaRef.current?.focus()}
               onBrief={() => setBriefOpen(true)}

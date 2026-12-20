@@ -20,8 +20,10 @@ Some things stay **exact**: the Title, every number and its unit, table cell val
 
 The deck is `slides/<id>/`: the one named in the request or the turn's context, or the folder holding the tagged zip.
 
+**A review comes first.** When the header of `plan/slide-plan.md` says `Review: waiting`, with or without a patch number, the user has not ended the review: unpack nothing, build nothing, apply nothing, and say so.
+
 - **An asset zip in `slides/<id>/assets/`**: unpack its `assets/` into the deck's `assets/` and append its `manifest.csv` rows, when it has that file, to `plan/manifest.csv`, skipping rows already there. Delete the zip only after the unpacking has finished without error. Then continue with whatever the request says (usually: build).
-- **No zip**: read `plan/slide-plan.md`. When its header says `Review: waiting`, with or without a patch number, the user has not ended the review: build nothing, apply nothing, and say so. If `index.tsx` already holds pages built from this plan and `plan/patches/` has patches newer than `plan/build.json`, go to patch mode. Otherwise build the whole deck.
+- **No zip**: read `plan/slide-plan.md`. If `index.tsx` already holds pages built from this plan and `plan/patches/` has patches newer than `plan/build.json`, go to patch mode. Otherwise build the whole deck.
 
 Download every icon URL of the plan to `assets/icons/<name>.svg` (skip icons already there). Check that every asset path in the plan exists under `slides/<id>/`.
 

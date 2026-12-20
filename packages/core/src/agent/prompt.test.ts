@@ -6,7 +6,15 @@ import {
   extractDeckSlug,
   extractQuestionBlock,
   stripDeckSlug,
+  systemPromptAppend,
 } from './prompt.ts';
+
+describe('systemPromptAppend', () => {
+  it('shows the brief block as JSON that parses', () => {
+    const shown = /shaped like (\{.*\}\]\})\. The panel/.exec(systemPromptAppend(''))?.[1] ?? '';
+    expect(JSON.parse(shown).sources).toHaveLength(2);
+  });
+});
 
 describe('buildTurnPrompt', () => {
   it('returns the text untouched without slide context', () => {
@@ -43,6 +51,16 @@ describe('buildTurnPrompt', () => {
       planPick: { section: 'Intro', slide: 'Why <masks>' },
     });
     expect(slide).toContain('<picked-slide>Why &lt;masks></picked-slide>');
+  });
+
+  it('asks for plan comments before page comments', () => {
+    expect(applyCommentsPrompt('deck')).not.toContain('@plan-comment');
+    const both = applyCommentsPrompt('deck', 2);
+    expect(both.indexOf('@plan-comment')).toBeGreaterThan(-1);
+    expect(both.indexOf('@plan-comment')).toBeLessThan(both.indexOf('@slide-comment'));
+    expect(buildTurnPrompt('x', { slideId: 'deck', pendingPlanComments: 2 })).toContain(
+      '2 pending @plan-comment markers in slides/deck/plan/slide-plan.md',
+    );
   });
 
   it('omits optional lines when absent', () => {

@@ -132,6 +132,7 @@ export type AgentTurnContext = {
   pageNumber?: number;
   totalPages?: number;
   pendingComments?: number;
+  pendingPlanComments?: number;
   selection?: { line: number; column: number; tagName: string; text: string } | null;
   planPick?: PlanPick | null;
   newDeck?: boolean;

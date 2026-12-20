@@ -14,13 +14,22 @@ import {
 } from '../../agent/brief.ts';
 import { addPickedHosts, replacePickedHosts } from '../../agent/picked-hosts.ts';
 import {
+  addPlanComment,
+  PLAN_COMMENT_ID_RE,
+  PLAN_COMMENT_MAX,
+  removePlanComment,
+  updatePlanComment,
+} from '../../agent/plan-comments.ts';
+import {
   addPlanSources,
+  editPlan,
   planFile,
   readPlan,
   readPlanView,
   writePlanBrief,
 } from '../../agent/plan-file.ts';
-import { PLAN_LOCKED } from '../../agent/plan-lock.ts';
+import { PLAN_BUSY, PLAN_LOCKED } from '../../agent/plan-lock.ts';
+import { PLAN_NAME_MAX } from '../../agent/plan-structure.ts';
 import { listClaudeSessions } from '../../agent/sessions.ts';
 import {
   closeSharedSsh,
@@ -45,6 +54,9 @@ import { type ApiContext, BodyTooLargeError, json, readBody } from './context.ts
 // GET  /__story/sessions?host=            → { sessions: ClaudeSession[], error? }
 // GET  /__story/brief?slideId=            → { brief, sections, exists }
 // GET  /__story/plan?slideId=             → { plan: PlanView | null }
+// POST   /__story/comments { slideId, section, slide?, text }  → { ok, id }
+// PUT    /__story/comments/:id { slideId, text }  → { ok }
+// DELETE /__story/comments/:id?slideId=    → { ok }
 // POST /__story/sources { slideId, sources, sessionId? } → { ok }   appends to the plan's Sources
 // POST /__story/brief { slideId, brief, sessionId? }  → { ok, file }
 // Both POSTs answer 409 while a chat other than sessionId runs a turn on the deck.
@@ -167,6 +179,62 @@ export function registerStoryRoutes(server: ViteDevServer, ctx: ApiContext): voi
           await replacePickedHosts({ projectRoot: ctx.userCwd, slideId }, remoteHosts(brief));
           return json(res, 200, { ok: true, file: path.relative(ctx.userCwd, file) });
         }
+      }
+
+      const commentId = /^\/comments\/([^/]+)$/.exec(url.pathname)?.[1];
+      if (
+        (url.pathname === '/comments' && method === 'POST') ||
+        (commentId && (method === 'DELETE' || method === 'PUT'))
+      ) {
+        const guard = validateMutationRequest(req, { requireJsonBody: method !== 'DELETE' });
+        if (!guard.ok) return json(res, guard.status, { error: guard.error });
+        const body: Record<string, unknown> =
+          method === 'DELETE'
+            ? { slideId: url.searchParams.get('slideId') }
+            : ((await readBody(req, 64 * 1024)) as Record<string, unknown>);
+        const slideId = typeof body.slideId === 'string' ? body.slideId : '';
+        if (!SLIDE_ID_RE.test(slideId)) return json(res, 400, { error: 'invalid slide id' });
+        // A comment is a write into the plan, and the agent of any turn on
+        // this deck, the asking chat's too, may be rewriting it.
+        if (ctx.planLock.heldByOther(slideId, null)) {
+          return json(res, 409, { error: PLAN_BUSY });
+        }
+        const deckDir = path.join(ctx.slidesRoot, slideId);
+        if (commentId && !PLAN_COMMENT_ID_RE.test(commentId)) {
+          return json(res, 400, { error: 'invalid id' });
+        }
+        if (commentId && method === 'DELETE') {
+          recordWrite(planFile(deckDir));
+          const removed = await editPlan(deckDir, (text) => removePlanComment(text, commentId));
+          return removed ? json(res, 200, { ok: true }) : json(res, 404, { error: 'not found' });
+        }
+        const section = typeof body.section === 'string' ? body.section : '';
+        const slide = typeof body.slide === 'string' ? body.slide : undefined;
+        if (!commentId) {
+          if (!section) return json(res, 400, { error: 'missing section' });
+          if (section.length > PLAN_NAME_MAX || (slide?.length ?? 0) > PLAN_NAME_MAX) {
+            return json(res, 400, { error: 'invalid section or slide' });
+          }
+        }
+        const note = typeof body.text === 'string' ? body.text.trim() : '';
+        if (!note) return json(res, 400, { error: 'missing text' });
+        if (note.length > PLAN_COMMENT_MAX) return json(res, 413, { error: 'comment too long' });
+        recordWrite(planFile(deckDir));
+        if (commentId) {
+          const updated = await editPlan(deckDir, (text) =>
+            updatePlanComment(text, commentId, note),
+          );
+          return updated ? json(res, 200, { ok: true }) : json(res, 404, { error: 'not found' });
+        }
+        let id = '';
+        const added = await editPlan(deckDir, (text) => {
+          const result = addPlanComment(text, { section, slide }, note);
+          id = result?.comment.id ?? '';
+          return result?.markdown ?? null;
+        });
+        return added
+          ? json(res, 200, { ok: true, id })
+          : json(res, 404, { error: 'the plan no longer has this section or slide' });
       }
 
       if (url.pathname === '/sources' && method === 'POST') {

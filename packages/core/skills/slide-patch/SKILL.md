@@ -1,6 +1,6 @@
 ---
 name: slide-patch
-description: Change the content of a deck planned with slide-plan (it has slides/<id>/plan/slide-plan.md) — more pictures or results on a slide, one more slide to explain a concept, new numbers, notes, a slide or section added, removed or moved. Gathers new assets from the deck's local or SSH sources, writes the change as a patch, then applies it with slide-plan-build. Use when the user asks for such a change on a planned deck, or starts with /slide-patch. Not for look changes (size, position, color, crowding): those go to the inspector, the visual editor or slide-authoring.
+description: Change the content of a deck planned with slide-plan (it has slides/<id>/plan/slide-plan.md) — more pictures or results on a slide, one more slide to explain a concept, new numbers, notes, a slide or section added, removed or moved. Writes the change as a patch, stops for the user's review when it proposes something they did not ask for, gathers new assets from the deck's local or SSH sources, then applies it with slide-plan-build. Also the skill for every message about a deck whose plan header says "Review: waiting (patch <n>)". Use when the user asks for such a change on a planned deck, or starts with /slide-patch. Not for look changes (size, position, color, crowding): those go to the inspector, the visual editor or slide-authoring.
 argument-hint: "<what to change>"
 ---
 
@@ -19,6 +19,7 @@ The plan in `slides/<id>/plan/` is the truth for content: what a slide is about,
 
 - **Deck**: `slides/<id>/`, from the turn's context or the request. It must have `plan/slide-plan.md`; without one, this is not a planned deck — use `slide-authoring` instead.
 - **Request**: what the user wants patched, in their words: a new section or slide, or a change to existing ones. A slide named loosely ("the metrics slide", "page 12") is found in the plan by section and title; a page number maps to a slide through `index.tsx`'s page order.
+- **From `apply-comments`**, the request is a list of `<section> / <title>: <note>` lines: the comments the user left in the section flow, and content notes left on pages. Treat the whole list as one request and write one patch for it. While this deck's patch is under review (step 5), the list is a change to that patch instead.
 - **From the patch form**, the request may carry two more parts:
   - `Draft structure of the new part:` an outline of what to add, in any form. Plan it as the new part's sections and slides, placed where the request says, or where it fits the story.
   - `New sources, already added to the plan header:` folders or Claude sessions for this patch. They are in `Sources:` already; survey them first (`SOURCES.md`), and they come before the plan's older sources for the new content.
@@ -40,7 +41,9 @@ Turn the content request into **operations**: add, change, remove or move a slid
 
 Survey the sources the new content needs (`SOURCES.md`); the manifest's `source` column shows where the plan's assets came from — look there first. Reuse the plan's vocabulary.
 
-Read each change as the audience would, with the slides around it. A change can open a **gap** (a new term used before its definition, a removed slide a later one leans on): add a bridge as one more operation. A bridge is something the user did not ask for, so the patch then waits for their review (step 5).
+Read each change as the audience would, with the slides around it. A change can open a **gap** (a new term used before its definition): add a bridge as one more operation.
+
+**Removals.** When the user asks to remove a section or slide, obey: remove it and repair its neighbors (a transition, a reference to it in the Notes). Never add a bridge that puts back what they removed. Keep a list of each gap the removal leaves open, for the finish message. A bridge is something the user did not ask for, so the patch then waits for their review (step 5).
 
 Do not stop to ask: the user asked for this change. Stop only when the request is ambiguous in a way that changes which slides are removed or replaced — then ask one question.
 
@@ -66,10 +69,10 @@ Check it in the section flow. Ask here for any change, or say "Start building".
 
 As long as the header says `Review: waiting (patch <n>)`, your next message in this deck is one of two things:
 
-- **A change to the patch**: change, add or drop one of its operations, or drop a bridge. A section or slide the user picked in the section flow arrives in the turn's context. Write the patch file and the plan again for what changed (steps 3–4), keep the `Review:` line, and end your turn with what changed and the same last two lines. Never produce or apply in this turn.
+- **A change to the patch**: change, add or drop one of its operations, or drop a bridge. A section or slide the user picked in the section flow arrives in the turn's context, and comments the user left there arrive through `apply-comments` as one list of such changes. Write the patch file and the plan again for what changed (steps 3–4), keep the `Review:` line, and end your turn with what changed and the same last two lines. Never produce or apply in this turn.
 - **"Start building"**, or the same in other words: the review ends. Delete every `Bridge:` line and the `Review:` line from the plan, then go on with step 6.
 
-When the user drops a bridge, obey: remove its operation and its block, repair the neighbors, and keep a list of each gap this leaves open, for the finish message.
+When the user drops a bridge or anything else in the patch, obey as **Removals** in step 3 says: remove its operation and its block, repair the neighbors, and keep the gap it leaves open for the finish message.
 
 **Coming back.** When you start and the header already says `Review: waiting (patch <n>)`, that patch is written and its review is open: treat the user's message as the review's next message.
 

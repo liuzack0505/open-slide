@@ -4,6 +4,7 @@ import type { ViteDevServer } from 'vite';
 import { movePickedHosts, readPickedHosts } from '../../agent/picked-hosts.ts';
 import { readPlanBrief, remoteTrustForDeck } from '../../agent/plan-file.ts';
 import { PLAN_LOCKED, startsPlanCommand } from '../../agent/plan-lock.ts';
+import { PLAN_NAME_MAX } from '../../agent/plan-structure.ts';
 import { extractDeckSlug, stripDeckSlug } from '../../agent/prompt.ts';
 import { createProviders } from '../../agent/providers/index.ts';
 import {
@@ -51,8 +52,6 @@ import { detectPackageManager } from './update.ts';
 // POST   /__agent/sessions/:id/respond        { itemId, answers? | allow? | cancel?, context?, permissionMode?, model?, effort? } → { ok }
 // Turn progress streams as the `open-slide:agent` HMR event.
 
-const PLAN_NAME_MAX = 200;
-
 function parseContext(raw: unknown): AgentTurnContext | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const r = raw as Record<string, unknown>;
@@ -67,6 +66,9 @@ function parseContext(raw: unknown): AgentTurnContext | undefined {
   }
   if (typeof r.pendingComments === 'number' && Number.isFinite(r.pendingComments)) {
     ctx.pendingComments = Math.max(0, Math.floor(r.pendingComments));
+  }
+  if (typeof r.pendingPlanComments === 'number' && Number.isFinite(r.pendingPlanComments)) {
+    ctx.pendingPlanComments = Math.max(0, Math.floor(r.pendingPlanComments));
   }
   if (r.newDeck === true) ctx.newDeck = true;
   const sel = r.selection;
