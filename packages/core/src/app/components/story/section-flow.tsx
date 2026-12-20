@@ -113,7 +113,7 @@ export function SectionFlow({
               <div
                 data-plan-target={sectionTargetKey(i)}
                 className={cn(
-                  'w-[232px] overflow-hidden rounded-[8px] border shadow-edge',
+                  'w-max max-w-[440px] min-w-[232px] overflow-hidden rounded-[8px] border shadow-edge',
                   KIND_CARD[kind],
                   samePick(pick, sectionPick) && 'ring-2 ring-brand',
                 )}
@@ -121,9 +121,9 @@ export function SectionFlow({
                 {renderModule(
                   sectionPick,
                   section,
-                  <span className="flex items-center gap-1.5">
+                  <span className="flex items-baseline gap-1.5">
                     <span className="folio shrink-0">{pad2(i + 1)}</span>
-                    <span className="min-w-0 flex-1 truncate text-[13px] font-semibold tracking-tight">
+                    <span className="min-w-0 flex-1 break-words text-[13px] font-semibold tracking-tight">
                       {section.name}
                     </span>
                     {kind !== 'plain' && <Badge kind={kind} />}
@@ -151,7 +151,7 @@ export function SectionFlow({
                           slidePick,
                           slide,
                           <span className="flex items-center gap-1.5">
-                            <span className="min-w-0 flex-1 truncate text-[12px]">
+                            <span className="min-w-0 flex-1 break-words text-[12px]">
                               {slide.title}
                             </span>
                             {slideKind !== 'plain' && <Badge kind={slideKind} />}
