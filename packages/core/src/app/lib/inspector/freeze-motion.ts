@@ -27,7 +27,7 @@ const COMMENT_CURSOR_SVG = [
   "<path d='M12 3a9 9 0 0 1 9 9a9 9 0 0 1-9 9H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 9-9z' ",
   "fill='#fff' stroke='#111' stroke-width='1.5' stroke-linejoin='round'/></svg>",
 ].join('');
-const COMMENT_CURSOR = `url("data:image/svg+xml;utf8,${encodeURIComponent(COMMENT_CURSOR_SVG)}") 3 21, crosshair`;
+export const COMMENT_CURSOR = `url("data:image/svg+xml;utf8,${encodeURIComponent(COMMENT_CURSOR_SVG)}") 3 21, crosshair`;
 
 const FREEZE_CSS = `
 [data-inspector-editing] { touch-action: none; }

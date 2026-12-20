@@ -20,7 +20,7 @@ import {
   pickElement,
   pickInspectorTarget,
 } from '@/lib/inspector/pick-target';
-import type { CommentRect, SlideComment } from '@/lib/inspector/use-comments';
+import type { CommentRect } from '@/lib/inspector/use-comments';
 import { type Canvas, readCanvas, readFrame } from '@/lib/inspector/visual-dom';
 import { IS_APPLE, isTypingTarget } from '@/lib/keys';
 import { format, plural, useLocale } from '@/lib/use-locale';
@@ -28,8 +28,8 @@ import { cn } from '@/lib/utils';
 import { applyCommentsPrompt } from '../../../agent/prompt';
 import { type SelectedTarget, useInspector } from './inspector-provider';
 
-type ScreenRect = { left: number; top: number; width: number; height: number };
-type Size = { width: number; height: number };
+export type ScreenRect = { left: number; top: number; width: number; height: number };
+export type Size = { width: number; height: number };
 
 type Draft =
   | { kind: 'element'; target: SelectedTarget }
@@ -75,7 +75,7 @@ const PIN = 24;
 const GAP = 8;
 const MIN_REGION = 6;
 
-function pinRect(frame: ScreenRect): ScreenRect {
+export function pinRect(frame: ScreenRect): ScreenRect {
   return { left: frame.left + frame.width - 3, top: frame.top - PIN + 3, width: PIN, height: PIN };
 }
 
@@ -117,11 +117,76 @@ function containerFor(rect: Rect, canvas: Canvas, slideId: string): SelectedTarg
   return best?.target ?? largest?.target ?? null;
 }
 
+// Escape belongs to comment mode unless an input method is composing, the
+// user types in a field outside the comment cards, or a dialog or menu is open.
+export function isCommentEscape(event: KeyboardEvent, overlay: HTMLElement | null): boolean {
+  if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return false;
+  if (isTypingTarget(event.target) && !overlay?.contains(event.target as Node)) return false;
+  return !(
+    event.target instanceof Element &&
+    event.target.closest('[role="dialog"], [role="menu"], [role="listbox"]')
+  );
+}
+
+export function CommentHint({
+  count,
+  error = null,
+  emptyHint,
+  onApply,
+}: {
+  count: number;
+  error?: string | null;
+  emptyHint: string;
+  onApply: () => void;
+}) {
+  const t = useLocale();
+  const agent = useAgentStatus();
+  return (
+    <IslandHint
+      contentKey={
+        error ? 'error' : count === 0 ? 'empty' : agent.connected ? 'count-agent' : 'count'
+      }
+      tone={error ? 'error' : 'default'}
+    >
+      {error ? (
+        error
+      ) : count === 0 ? (
+        emptyHint
+      ) : agent.connected ? (
+        <>
+          <CommentCountLabel count={count} />
+          <span aria-hidden className="mx-1.5">
+            ·
+          </span>
+          <button
+            type="button"
+            className="pointer-events-auto rounded-[4px] px-1 py-0.5 font-medium text-brand outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/30"
+            onClick={onApply}
+          >
+            {format(t.agent.applyCommentsWith, { provider: agent.providerName ?? '' })}
+          </button>
+        </>
+      ) : (
+        <>
+          <CommentCountLabel count={count} />
+          <span aria-hidden className="mx-1.5">
+            ·
+          </span>
+          {t.inspector.commentsApplyHintPrefix}
+          <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground">
+            /apply-comments
+          </code>
+          {t.inspector.commentsApplyHintSuffix}
+        </>
+      )}
+    </IslandHint>
+  );
+}
+
 export function CommentLayer() {
   const { commentMode, exitCommentMode, slideId, pageIndex, comments, add, update, remove, error } =
     useInspector();
   const t = useLocale();
-  const agent = useAgentStatus();
   useFreezeSlideMotion(commentMode ? 'comment' : null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const gestureRef = useRef<Gesture | null>(null);
@@ -348,14 +413,7 @@ export function CommentLayer() {
       event.stopImmediatePropagation();
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return;
-      if (isTypingTarget(event.target) && !overlayRef.current?.contains(event.target as Node))
-        return;
-      if (
-        event.target instanceof Element &&
-        event.target.closest('[role="dialog"], [role="menu"], [role="listbox"]')
-      )
-        return;
+      if (!isCommentEscape(event, overlayRef.current)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (gestureRef.current) {
@@ -461,7 +519,11 @@ export function CommentLayer() {
         return (
           <CommentPin
             key={comment.id}
-            comment={comment}
+            id={comment.id}
+            note={comment.note}
+            meta={`${format(t.inspector.commentLineLabel, { n: comment.line })}${
+              pin.region ? ` · ${t.inspector.commentRegionLabel}` : ''
+            }`}
             frame={pin.frame}
             region={pin.region}
             anchor={pinRect(pin.frame)}
@@ -488,44 +550,12 @@ export function CommentLayer() {
         />
       )}
       <div className="absolute inset-x-0 bottom-3 flex justify-center">
-        <IslandHint
-          contentKey={
-            error ? 'error' : count === 0 ? 'empty' : agent.connected ? 'count-agent' : 'count'
-          }
-          tone={error ? 'error' : 'default'}
-        >
-          {error ? (
-            error
-          ) : count === 0 ? (
-            t.inspector.commentEmptyHint
-          ) : agent.connected ? (
-            <>
-              <CommentCountLabel count={count} />
-              <span aria-hidden className="mx-1.5">
-                ·
-              </span>
-              <button
-                type="button"
-                className="pointer-events-auto rounded-[4px] px-1 py-0.5 font-medium text-brand outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/30"
-                onClick={() => requestAgent({ text: applyCommentsPrompt(slideId) })}
-              >
-                {format(t.agent.applyCommentsWith, { provider: agent.providerName ?? '' })}
-              </button>
-            </>
-          ) : (
-            <>
-              <CommentCountLabel count={count} />
-              <span aria-hidden className="mx-1.5">
-                ·
-              </span>
-              {t.inspector.commentsApplyHintPrefix}
-              <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground">
-                /apply-comments
-              </code>
-              {t.inspector.commentsApplyHintSuffix}
-            </>
-          )}
-        </IslandHint>
+        <CommentHint
+          count={count}
+          error={error}
+          emptyHint={t.inspector.commentEmptyHint}
+          onApply={() => requestAgent({ text: applyCommentsPrompt(slideId) })}
+        />
       </div>
     </div>
   );
@@ -702,8 +732,10 @@ function Pin({
   );
 }
 
-function CommentPin({
-  comment,
+export function CommentPin({
+  id,
+  note,
+  meta,
   frame,
   region,
   anchor,
@@ -715,7 +747,9 @@ function CommentPin({
   onSave,
   onRemove,
 }: {
-  comment: SlideComment;
+  id: string;
+  note: string;
+  meta: string;
   frame: ScreenRect;
   region: boolean;
   anchor: ScreenRect;
@@ -727,16 +761,12 @@ function CommentPin({
   onSave: (text: string) => Promise<void>;
   onRemove: () => void;
 }) {
-  const t = useLocale();
   const lit = open || hovered;
   const [cardRef, cardSize] = useMeasuredSize(
     { width: 288, height: 120 },
     open ? 'editor' : hovered ? 'preview' : null,
   );
   const card = placeBeside(anchor, cardSize, bounds);
-  const meta = `${format(t.inspector.commentLineLabel, { n: comment.line })}${
-    region ? ` · ${t.inspector.commentRegionLabel}` : ''
-  }`;
   return (
     <>
       {(lit || region) && (
@@ -751,7 +781,7 @@ function CommentPin({
       <Pin
         anchor={anchor}
         lit={lit}
-        aria-label={comment.note}
+        aria-label={note}
         aria-expanded={open}
         onClick={onToggle}
         onPointerEnter={() => onHover(true)}
@@ -763,11 +793,11 @@ function CommentPin({
       </Pin>
       {open ? (
         <CommentEditor
-          key={comment.id}
+          key={id}
           cardRef={cardRef}
           style={card}
           meta={meta}
-          note={comment.note}
+          note={note}
           onSave={onSave}
           onRemove={onRemove}
         />
@@ -782,9 +812,7 @@ function CommentPin({
             <div className="truncate px-3 pt-2 font-mono text-[10px] text-muted-foreground">
               {meta}
             </div>
-            <p className="px-3 pt-1 pb-3 leading-relaxed break-words whitespace-pre-wrap">
-              {comment.note}
-            </p>
+            <p className="px-3 pt-1 pb-3 leading-relaxed break-words whitespace-pre-wrap">{note}</p>
           </div>
         )
       )}
@@ -860,7 +888,7 @@ function CommentEditor({
   );
 }
 
-function Composer({
+export function Composer({
   frame,
   region,
   anchor,
