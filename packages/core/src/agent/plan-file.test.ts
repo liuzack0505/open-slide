@@ -8,6 +8,7 @@ import {
   newPlanId,
   planFile,
   readPlan,
+  readPlanView,
   remoteTrustForDeck,
   writePlanBrief,
 } from './plan-file.ts';
@@ -38,6 +39,20 @@ describe('plan file', () => {
     await fs.mkdir(path.join(deck, 'plan'));
     await fs.writeFile(planFile(deck), PLAN);
     expect((await readPlan(deck))?.sections).toEqual(['Intro', 'Results']);
+  });
+
+  it('tells a plan that was built from one still waiting for its first build', async () => {
+    deck = await fs.mkdtemp(path.join(os.tmpdir(), 'osd-deck-'));
+    expect(await readPlanView(deck)).toBeNull();
+    await fs.mkdir(path.join(deck, 'plan'));
+    await fs.writeFile(planFile(deck), PLAN.replace('Topic:', 'Review: waiting\nTopic:'));
+    expect(await readPlanView(deck)).toMatchObject({
+      title: 'Masks',
+      built: false,
+      review: { patch: null },
+    });
+    await fs.writeFile(path.join(deck, 'plan', 'build.json'), '{"applied":[]}');
+    expect((await readPlanView(deck))?.built).toBe(true);
   });
 
   it('adds only new sources and keeps the rest of the plan', async () => {

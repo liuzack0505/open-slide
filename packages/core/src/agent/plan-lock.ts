@@ -1,3 +1,4 @@
+import { START_BUILDING_PROMPT } from './prompt.ts';
 import type { AgentStreamEvent } from './types.ts';
 
 export const PLAN_LOCKED =
@@ -5,7 +6,9 @@ export const PLAN_LOCKED =
 
 const PLAN_COMMAND_RE = /^\/slide-(?:plan|plan-build|patch)(?:\s|$)/;
 
-export const startsPlanCommand = (text: string) => PLAN_COMMAND_RE.test(text.trim());
+// "Start building" ends a review, and the turn it starts rewrites the plan.
+export const startsPlanCommand = (text: string) =>
+  PLAN_COMMAND_RE.test(text.trim()) || text.trim() === START_BUILDING_PROMPT;
 
 // A chat running a turn on a deck holds its plan. Its agent edits
 // plan/slide-plan.md with its own tools, which a lock on the file would not

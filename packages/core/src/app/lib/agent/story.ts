@@ -1,5 +1,13 @@
+import { useEffect, useState } from 'react';
 import type { BriefSource, StoryBrief } from '../../../agent/brief';
-import type { ClaudeSession, FolderListing, HostCheck, HostFailure } from '../../../agent/types';
+import type { PlanView } from '../../../agent/plan-file';
+import {
+  type ClaudeSession,
+  type FolderListing,
+  type HostCheck,
+  type HostFailure,
+  PLAN_CHANGED_EVENT,
+} from '../../../agent/types';
 import { post, request } from './request';
 
 export type HostStatus = {
@@ -42,6 +50,33 @@ export function fetchBrief(
   slideId: string,
 ): Promise<{ brief: StoryBrief; sections: string[]; exists: boolean }> {
   return request(`/__story/brief?slideId=${encodeURIComponent(slideId)}`);
+}
+
+export type { PlanView };
+
+// `undefined` until the first answer; `null` for a deck with no plan file.
+export function usePlan(slideId: string | null): PlanView | null | undefined {
+  const [state, setState] = useState<{ slideId: string | null; plan: PlanView | null | undefined }>(
+    { slideId, plan: undefined },
+  );
+  useEffect(() => {
+    if (!slideId || !import.meta.env.DEV) return;
+    let live = true;
+    const load = () =>
+      request<{ plan: PlanView | null }>(`/__story/plan?slideId=${encodeURIComponent(slideId)}`)
+        .then((r) => live && setState({ slideId, plan: r.plan }))
+        .catch(() => {});
+    void load();
+    const onChange = (data: { slideId?: string } | undefined) => {
+      if (data?.slideId === slideId) void load();
+    };
+    import.meta.hot?.on(PLAN_CHANGED_EVENT, onChange);
+    return () => {
+      live = false;
+      import.meta.hot?.off(PLAN_CHANGED_EVENT, onChange);
+    };
+  }, [slideId]);
+  return state.slideId === slideId ? state.plan : undefined;
 }
 
 // `sessionId` is the asking chat: only another chat's running turn locks the plan.

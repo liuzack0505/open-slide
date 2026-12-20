@@ -4,6 +4,7 @@ import path from 'node:path';
 import { AGENTS_SKILLS_DIR } from '../cli/sync.ts';
 import { type BriefSource, isFilledSource, remoteHosts, type StoryBrief } from './brief.ts';
 import { parseBriefHeader, writeBriefIntoPlan } from './brief-header.ts';
+import { type PlanStructure, parsePlanStructure } from './plan-structure.ts';
 import type { RemoteTrust } from './remote-trust.ts';
 import { listSshHosts } from './ssh.ts';
 
@@ -44,6 +45,20 @@ export async function readPlan(
 ): Promise<{ brief: StoryBrief; sections: string[] } | null> {
   const text = await fs.readFile(planFile(deckDir), 'utf8').catch(() => null);
   return text === null ? null : { brief: parseBriefHeader(text), sections: planSections(text) };
+}
+
+export type PlanView = PlanStructure & { built: boolean };
+
+// `built` tells a plan still waiting for its first build from one whose deck
+// exists: slide-plan-build writes build.json when it has built the pages.
+export async function readPlanView(deckDir: string): Promise<PlanView | null> {
+  const text = await fs.readFile(planFile(deckDir), 'utf8').catch(() => null);
+  if (text === null) return null;
+  const built = await fs.stat(path.join(deckDir, 'plan', 'build.json')).then(
+    () => true,
+    () => false,
+  );
+  return { ...parsePlanStructure(text), built };
 }
 
 export async function addPlanSources(deckDir: string, sources: BriefSource[]): Promise<boolean> {

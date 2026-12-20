@@ -52,6 +52,7 @@ import {
 import { SaveBar } from '@/components/inspector/save-bar';
 import { EditorSidebar } from '@/components/panel/editor-sidebar';
 import { ResizeHandle, useStoredWidth } from '@/components/panel/resize-handle';
+import { SectionFlow } from '@/components/story/section-flow';
 import { DesignProvider } from '@/components/style-panel/design-provider';
 import { DesignToggleButton } from '@/components/style-panel/style-panel';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -68,6 +69,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { usePlan } from '@/lib/agent/story';
 import {
   setDockOpen,
   useAgentActivity,
@@ -91,6 +93,7 @@ import { format, useLocale } from '@/lib/use-locale';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { useWheelPageNavigation } from '@/lib/use-wheel-page-navigation';
 import { cn } from '@/lib/utils';
+import { type PlanPick, planHasPick } from '../../agent/plan-structure';
 import type { AgentTurnContext } from '../../agent/types';
 import { SlideCommandMenu } from '../components/command/slide-command-menu';
 import { PdfProgressToast, PptxProgressToast } from '../components/export-progress-toast';
@@ -129,6 +132,8 @@ const noop = () => {};
 // A page being added has no component until the rewritten module reloads.
 const NEW_PAGE = -1;
 const PendingPage: SlideModule['default'][number] = () => null;
+
+type DeckView = 'slides' | 'assets' | 'flow';
 
 type PagePlan = {
   order: number[];
@@ -262,7 +267,43 @@ export function Slide() {
   const index = Number.isFinite(rawIndex) ? Math.max(0, Math.min(pageCount - 1, rawIndex)) : 0;
   usePageErrorsVersion();
   const stageError = error ?? getPageError(pages[index], index) ?? null;
-  const view = searchParams.get('view') === 'assets' ? 'assets' : 'slides';
+  const plan = usePlan(slideId);
+  const planned = plan === undefined || (plan !== null && plan.sections.length > 0);
+  const viewParam = searchParams.get('view');
+  const view: DeckView =
+    viewParam === 'assets' ? 'assets' : viewParam === 'flow' && planned ? 'flow' : 'slides';
+  const setView = useCallback(
+    (next: DeckView) => {
+      setSearchParams(
+        (prev) => {
+          const params = new URLSearchParams(prev);
+          if (next === 'slides') params.delete('view');
+          else params.set('view', next);
+          return params;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+  const reviewWaiting = Boolean(plan?.review);
+  const planBuilt = plan ? plan.built : true;
+  // The section flow opens by itself once per deck when its plan has no pages
+  // yet, and once each time a review starts to wait.
+  const flowOpened = useRef({ slideId: '', review: false });
+  useEffect(() => {
+    if (!plan || plan.sections.length === 0) return;
+    const seen = flowOpened.current;
+    const firstLook = seen.slideId !== slideId;
+    const reviewStarted = reviewWaiting && (firstLook || !seen.review);
+    flowOpened.current = { slideId, review: reviewWaiting };
+    if (reviewStarted || (firstLook && !planBuilt)) setView('flow');
+  }, [plan, slideId, reviewWaiting, planBuilt, setView]);
+  const [storedPick, setPlanPick] = useState<{ slideId: string; pick: PlanPick } | null>(null);
+  const planPick =
+    view === 'flow' && plan && storedPick?.slideId === slideId && planHasPick(plan, storedPick.pick)
+      ? storedPick.pick
+      : null;
 
   useEffect(() => {
     if (!import.meta.hot) return;
@@ -792,23 +833,22 @@ export function Slide() {
                 </button>
               )}
               {import.meta.env.DEV && (
-                <Tabs
-                  value={view}
-                  onValueChange={(next) => {
-                    setSearchParams(
-                      (prev) => {
-                        const params = new URLSearchParams(prev);
-                        if (next === 'assets') params.set('view', 'assets');
-                        else params.delete('view');
-                        return params;
-                      },
-                      { replace: true },
-                    );
-                  }}
-                >
+                <Tabs value={view} onValueChange={(next) => setView(next as DeckView)}>
                   <TabsList>
                     <TabsTrigger value="slides">{t.slide.slidesTab}</TabsTrigger>
                     <TabsTrigger value="assets">{t.slide.assetsTab}</TabsTrigger>
+                    {plan && plan.sections.length > 0 && (
+                      <TabsTrigger value="flow" className="relative">
+                        Section flow
+                        {reviewWaiting && (
+                          <span
+                            role="status"
+                            aria-label="A review is waiting"
+                            className="ml-1.5 inline-block size-1.5 rounded-full bg-brand"
+                          />
+                        )}
+                      </TabsTrigger>
+                    )}
                   </TabsList>
                 </Tabs>
               )}
@@ -934,7 +974,7 @@ export function Slide() {
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
-              {import.meta.env.DEV && view === 'slides' && !narrowToolbar && <AgentToggleButton />}
+              {import.meta.env.DEV && view !== 'assets' && !narrowToolbar && <AgentToggleButton />}
               {view === 'slides' && !narrowToolbar && (
                 <DesignToggleButton active={designOpen} onToggle={() => setDesignOpen((v) => !v)} />
               )}
@@ -1009,7 +1049,15 @@ export function Slide() {
                   />
                 )}
                 <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-                  {!isMobile && (
+                  {view === 'flow' && (
+                    <SectionFlow
+                      slideId={slideId}
+                      plan={plan ?? undefined}
+                      pick={planPick}
+                      onPick={(pick) => setPlanPick(pick && { slideId, pick })}
+                    />
+                  )}
+                  {view === 'slides' && !isMobile && (
                     <ResizableRail
                       pages={pages}
                       design={slide.design}
@@ -1021,40 +1069,44 @@ export function Slide() {
                       onOverview={openOverview}
                     />
                   )}
-                  <CanvasContextMenu>
-                    <main
-                      ref={slideViewportRef}
-                      data-inspector-root
-                      data-slide-id={slideId}
-                      data-agent-provider={agentActivity?.provider}
-                      className="relative min-h-0 min-w-0 flex-1 bg-background p-2 md:mx-2 md:mb-2 md:rounded-[10px] md:p-10 md:shadow-edge md:ring-1 md:ring-foreground/[0.06]"
-                    >
-                      <SlideViewportNavigation
-                        targetRef={slideViewportRef}
-                        onPrev={() => goTo(index - 1)}
-                        onNext={() => goTo(index + 1)}
-                        canPrev={index > 0}
-                        canNext={index < pageCount - 1}
-                      />
-                      <SlideCanvas design={slide.design}>
-                        <SlideTransitionLayer
-                          pages={pages}
-                          index={index}
-                          total={pageCount}
-                          moduleTransition={slide.transition}
-                          disabled={prefersReducedMotion}
+                  {view === 'slides' && (
+                    <CanvasContextMenu>
+                      <main
+                        ref={slideViewportRef}
+                        data-inspector-root
+                        data-slide-id={slideId}
+                        data-agent-provider={agentActivity?.provider}
+                        className="relative min-h-0 min-w-0 flex-1 bg-background p-2 md:mx-2 md:mb-2 md:rounded-[10px] md:p-10 md:shadow-edge md:ring-1 md:ring-foreground/[0.06]"
+                      >
+                        <SlideViewportNavigation
+                          targetRef={slideViewportRef}
+                          onPrev={() => goTo(index - 1)}
+                          onNext={() => goTo(index + 1)}
+                          canPrev={index > 0}
+                          canNext={index < pageCount - 1}
                         />
-                      </SlideCanvas>
-                      <InspectOverlay />
-                      <InlineEditLayer />
-                      <SaveBar />
-                      {import.meta.env.DEV && <CommentLayer />}
-                      {agentActivity && <AgentPresence activity={agentActivity} revision={pages} />}
-                    </main>
-                  </CanvasContextMenu>
+                        <SlideCanvas design={slide.design}>
+                          <SlideTransitionLayer
+                            pages={pages}
+                            index={index}
+                            total={pageCount}
+                            moduleTransition={slide.transition}
+                            disabled={prefersReducedMotion}
+                          />
+                        </SlideCanvas>
+                        <InspectOverlay />
+                        <InlineEditLayer />
+                        <SaveBar />
+                        {import.meta.env.DEV && <CommentLayer />}
+                        {agentActivity && (
+                          <AgentPresence activity={agentActivity} revision={pages} />
+                        )}
+                      </main>
+                    </CanvasContextMenu>
+                  )}
                   {/* Mobile-only horizontal rail. Sits below the canvas and
                     pads its bottom for the iOS home indicator / Safari URL bar. */}
-                  {isMobile && (
+                  {view === 'slides' && isMobile && (
                     <div
                       className="shrink-0 border-t border-hairline md:hidden"
                       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
@@ -1088,12 +1140,15 @@ export function Slide() {
                           slideTitle={title}
                           pageNumber={index + 1}
                           totalPages={pageCount}
+                          planPick={planPick}
+                          review={reviewWaiting}
+                          onOpenFlow={() => setView('flow')}
                         />
                       )
                     }
                   />
                 </div>
-                {import.meta.env.DEV && (
+                {import.meta.env.DEV && view === 'slides' && (
                   <NotesDrawer
                     slideId={slideId}
                     index={index}
@@ -1236,11 +1291,17 @@ function SlideAgentDock({
   slideTitle,
   pageNumber,
   totalPages,
+  planPick,
+  review,
+  onOpenFlow,
 }: {
   slideId: string;
   slideTitle: string;
   pageNumber: number;
   totalPages: number;
+  planPick: PlanPick | null;
+  review: boolean;
+  onOpenFlow: () => void;
 }) {
   const { selected, comments } = useInspector();
   const context = useMemo<AgentTurnContext>(
@@ -1250,6 +1311,7 @@ function SlideAgentDock({
       pageNumber,
       totalPages,
       pendingComments: comments.length,
+      planPick,
       selection: selected
         ? {
             line: selected.line,
@@ -1259,9 +1321,15 @@ function SlideAgentDock({
           }
         : null,
     }),
-    [slideId, slideTitle, pageNumber, totalPages, comments.length, selected],
+    [slideId, slideTitle, pageNumber, totalPages, comments.length, selected, planPick],
   );
-  return <AgentPanel context={context} onClose={() => setDockOpen(false)} />;
+  return (
+    <AgentPanel
+      context={context}
+      onClose={() => setDockOpen(false)}
+      review={review ? { onOpen: onOpenFlow } : null}
+    />
+  );
 }
 
 function SelectionReporter() {

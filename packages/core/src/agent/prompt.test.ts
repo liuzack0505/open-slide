@@ -33,6 +33,18 @@ describe('buildTurnPrompt', () => {
     expect(out.endsWith('</open-slide-context>')).toBe(true);
   });
 
+  it('names the section or slide picked in the section flow', () => {
+    const section = buildTurnPrompt('drop it', { slideId: 'deck', planPick: { section: 'Intro' } });
+    expect(section).toContain('slides/deck/plan/slide-plan.md');
+    expect(section).toContain('<picked-section>Intro</picked-section>');
+    expect(section).not.toContain('<picked-slide>');
+    const slide = buildTurnPrompt('drop it', {
+      slideId: 'deck',
+      planPick: { section: 'Intro', slide: 'Why <masks>' },
+    });
+    expect(slide).toContain('<picked-slide>Why &lt;masks></picked-slide>');
+  });
+
   it('omits optional lines when absent', () => {
     const out = buildTurnPrompt('x', { slideId: 'deck', selection: null });
     expect(out).not.toContain('page ');

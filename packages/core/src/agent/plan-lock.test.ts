@@ -49,4 +49,9 @@ describe('startsPlanCommand', () => {
     expect(startsPlanCommand('/slide-planner')).toBe(false);
     expect(startsPlanCommand('run /slide-patch later')).toBe(false);
   });
+
+  it('counts the message that ends a review', () => {
+    expect(startsPlanCommand('Start building')).toBe(true);
+    expect(startsPlanCommand('Start building the intro first')).toBe(false);
+  });
 });

@@ -1,3 +1,5 @@
+import type { PlanPick } from './plan-structure.ts';
+
 export const AGENT_PROVIDER_IDS = ['claude', 'codex'] as const;
 
 export type AgentProviderId = (typeof AGENT_PROVIDER_IDS)[number];
@@ -131,6 +133,7 @@ export type AgentTurnContext = {
   totalPages?: number;
   pendingComments?: number;
   selection?: { line: number; column: number; tagName: string; text: string } | null;
+  planPick?: PlanPick | null;
   newDeck?: boolean;
 };
 
@@ -140,6 +143,7 @@ export type RespondPayload =
   | { cancel: true };
 
 export const AGENT_EVENT = 'open-slide:agent';
+export const PLAN_CHANGED_EVENT = 'open-slide:plan-changed';
 
 // `rev` numbers store events; a snapshot carries the rev it was taken at, so a
 // client can tell which events it already includes.

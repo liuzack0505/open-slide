@@ -8,6 +8,7 @@ import {
   Plus,
   Presentation,
   Telescope,
+  Workflow,
   X,
 } from 'lucide-react';
 import {
@@ -43,6 +44,7 @@ import {
 import { format, plural, useLocale } from '@/lib/use-locale';
 import { cn } from '@/lib/utils';
 import type { StoryBrief } from '../../../agent/brief';
+import { pickLabel } from '../../../agent/plan-structure';
 import {
   applyCommentsPrompt,
   type PatchRequest,
@@ -71,9 +73,12 @@ const choseChat = new Set<string>();
 export function AgentPanel({
   context,
   onClose,
+  review = null,
 }: {
   context: AgentTurnContext;
   onClose: () => void;
+  // Set while the deck's plan waits for the user's review.
+  review?: { onOpen: () => void } | null;
 }) {
   const t = useLocale();
   const { status, loading, connected, provider, model, effort, modelChoices } = useAgentStatus();
@@ -293,6 +298,21 @@ export function AgentPanel({
           {`<${context.selection.tagName}>`} {t.agent.contextSelection}
         </ContextChip>
       )}
+      {context.planPick && (
+        <ContextChip icon={<Workflow />} title={pickLabel(context.planPick)}>
+          {pickLabel(context.planPick)}
+        </ContextChip>
+      )}
+      {review && !running && (
+        <ContextChip
+          tone="brand"
+          icon={<Workflow />}
+          title="Open the section flow to check the plan"
+          onClick={review.onOpen}
+        >
+          Waiting for your review
+        </ContextChip>
+      )}
       {pendingComments > 0 && (
         <ContextChip
           tone="brand"
@@ -308,7 +328,7 @@ export function AgentPanel({
           {t.agent.applyComments}
         </ContextChip>
       )}
-      {planned && !running && !formOpen && (session?.items.length ?? 0) > 0 && (
+      {planned && !review && !running && !formOpen && (session?.items.length ?? 0) > 0 && (
         <ContextChip icon={<Telescope />} title={PATCH_HINT} onClick={() => setBriefOpen(true)}>
           Patch the plan
         </ContextChip>

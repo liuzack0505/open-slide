@@ -64,6 +64,16 @@ function contextLines(context: AgentTurnContext | undefined): string[] {
     );
     if (text) lines.push(`<selected-text>${escapeTag(text)}</selected-text>`);
   }
+  if (context.planPick) {
+    const { section, slide } = context.planPick;
+    lines.push(
+      slide === undefined
+        ? `In the section flow they have picked a section of slides/${context.slideId}/plan/slide-plan.md, named in <picked-section>. "It", "this" and "this section" refer to that section.`
+        : `In the section flow they have picked one slide of slides/${context.slideId}/plan/slide-plan.md: the slide titled <picked-slide> in the section <picked-section>. "It", "this" and "this slide" refer to that slide.`,
+      `<picked-section>${escapeTag(section)}</picked-section>`,
+    );
+    if (slide !== undefined) lines.push(`<picked-slide>${escapeTag(slide)}</picked-slide>`);
+  }
   if (context.pendingComments) {
     lines.push(
       `There are ${context.pendingComments} pending @slide-comment markers in this slide's source.`,
@@ -144,6 +154,8 @@ export function editedPrompt(original: string, text: string): string {
 export function rewoundPrompt(text: string): string {
   return `${text}\n\n<open-slide-note>I went back and edited this message. Files keep the changes made after it in the discarded part of this conversation, so read the current files before editing them.</open-slide-note>`;
 }
+
+export const START_BUILDING_PROMPT = 'Start building';
 
 export const SLIDE_PLAN_PROMPT =
   "/slide-plan The brief is saved in the header of this deck's plan/slide-plan.md. Plan, produce and build the deck from it.";
