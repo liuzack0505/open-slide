@@ -1,5 +1,5 @@
 import { ArrowRight, Hammer, MessageSquare, Workflow } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { useInspector } from '@/components/inspector/inspector-provider';
 import { Button } from '@/components/ui/button';
 import type { PlanView } from '@/lib/agent/story';
@@ -47,7 +47,7 @@ const KIND_BADGE: Record<Marked, string> = {
 const KIND_LABEL: Record<Marked, string> = { bridge: 'Bridge', new: 'New' };
 
 const PICKABLE =
-  'block min-w-0 flex-1 cursor-pointer text-left outline-none transition-colors hover:bg-foreground/[0.05] focus-visible:ring-2 focus-visible:ring-ring/40';
+  'block w-full min-w-0 cursor-pointer text-left outline-none transition-colors hover:bg-foreground/[0.05] focus-visible:ring-2 focus-visible:ring-ring/40';
 
 export function SectionFlow({
   slideId,
@@ -89,6 +89,23 @@ export function SectionFlow({
       )}
     </button>
   );
+  // Every card takes the width of the widest one, so the cards line up when
+  // the flow wraps onto more rows.
+  const listRef = useRef<HTMLOListElement>(null);
+  const [cardWidth, setCardWidth] = useState<number | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again when the plan's titles change
+  useLayoutEffect(() => {
+    const cards = listRef.current?.querySelectorAll<HTMLElement>('[data-section-card]');
+    if (!cards?.length) return;
+    let widest = 0;
+    for (const card of cards) {
+      const set = card.style.width;
+      card.style.width = '';
+      widest = Math.max(widest, Math.ceil(card.getBoundingClientRect().width));
+      card.style.width = set;
+    }
+    setCardWidth(widest);
+  }, [plan]);
   const slideCount = plan?.sections.reduce((n, s) => n + s.slides.length, 0) ?? 0;
   const bridges = plan && review ? countBridges(plan) : 0;
   const comments = plan ? countPlanComments(plan) : 0;
@@ -102,7 +119,7 @@ export function SectionFlow({
     );
   } else {
     body = (
-      <ol className="flex flex-wrap items-start gap-y-5 p-5">
+      <ol ref={listRef} className="flex flex-wrap items-start gap-y-5 p-5">
         {plan.sections.map((section, i) => {
           const kind = kindOf(section);
           const sectionPick: PlanPick = { section: section.name };
@@ -112,6 +129,8 @@ export function SectionFlow({
             <li key={`${i}:${section.name}`} className="flex items-start">
               <div
                 data-plan-target={sectionTargetKey(i)}
+                data-section-card
+                style={{ width: cardWidth ?? undefined }}
                 className={cn(
                   'w-max max-w-[440px] min-w-[232px] overflow-hidden rounded-[8px] border shadow-edge',
                   KIND_CARD[kind],
