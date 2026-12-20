@@ -117,11 +117,76 @@ function containerFor(rect: Rect, canvas: Canvas, slideId: string): SelectedTarg
   return best?.target ?? largest?.target ?? null;
 }
 
+// Escape belongs to comment mode unless an input method is composing, the
+// user types in a field outside the comment cards, or a dialog or menu is open.
+export function isCommentEscape(event: KeyboardEvent, overlay: HTMLElement | null): boolean {
+  if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return false;
+  if (isTypingTarget(event.target) && !overlay?.contains(event.target as Node)) return false;
+  return !(
+    event.target instanceof Element &&
+    event.target.closest('[role="dialog"], [role="menu"], [role="listbox"]')
+  );
+}
+
+export function CommentHint({
+  count,
+  error = null,
+  emptyHint,
+  onApply,
+}: {
+  count: number;
+  error?: string | null;
+  emptyHint: string;
+  onApply: () => void;
+}) {
+  const t = useLocale();
+  const agent = useAgentStatus();
+  return (
+    <IslandHint
+      contentKey={
+        error ? 'error' : count === 0 ? 'empty' : agent.connected ? 'count-agent' : 'count'
+      }
+      tone={error ? 'error' : 'default'}
+    >
+      {error ? (
+        error
+      ) : count === 0 ? (
+        emptyHint
+      ) : agent.connected ? (
+        <>
+          <CommentCountLabel count={count} />
+          <span aria-hidden className="mx-1.5">
+            ·
+          </span>
+          <button
+            type="button"
+            className="pointer-events-auto rounded-[4px] px-1 py-0.5 font-medium text-brand outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/30"
+            onClick={onApply}
+          >
+            {format(t.agent.applyCommentsWith, { provider: agent.providerName ?? '' })}
+          </button>
+        </>
+      ) : (
+        <>
+          <CommentCountLabel count={count} />
+          <span aria-hidden className="mx-1.5">
+            ·
+          </span>
+          {t.inspector.commentsApplyHintPrefix}
+          <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground">
+            /apply-comments
+          </code>
+          {t.inspector.commentsApplyHintSuffix}
+        </>
+      )}
+    </IslandHint>
+  );
+}
+
 export function CommentLayer() {
   const { commentMode, exitCommentMode, slideId, pageIndex, comments, add, update, remove, error } =
     useInspector();
   const t = useLocale();
-  const agent = useAgentStatus();
   useFreezeSlideMotion(commentMode ? 'comment' : null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const gestureRef = useRef<Gesture | null>(null);
@@ -348,14 +413,7 @@ export function CommentLayer() {
       event.stopImmediatePropagation();
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return;
-      if (isTypingTarget(event.target) && !overlayRef.current?.contains(event.target as Node))
-        return;
-      if (
-        event.target instanceof Element &&
-        event.target.closest('[role="dialog"], [role="menu"], [role="listbox"]')
-      )
-        return;
+      if (!isCommentEscape(event, overlayRef.current)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (gestureRef.current) {
@@ -492,44 +550,12 @@ export function CommentLayer() {
         />
       )}
       <div className="absolute inset-x-0 bottom-3 flex justify-center">
-        <IslandHint
-          contentKey={
-            error ? 'error' : count === 0 ? 'empty' : agent.connected ? 'count-agent' : 'count'
-          }
-          tone={error ? 'error' : 'default'}
-        >
-          {error ? (
-            error
-          ) : count === 0 ? (
-            t.inspector.commentEmptyHint
-          ) : agent.connected ? (
-            <>
-              <CommentCountLabel count={count} />
-              <span aria-hidden className="mx-1.5">
-                ·
-              </span>
-              <button
-                type="button"
-                className="pointer-events-auto rounded-[4px] px-1 py-0.5 font-medium text-brand outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/30"
-                onClick={() => requestAgent({ text: applyCommentsPrompt(slideId) })}
-              >
-                {format(t.agent.applyCommentsWith, { provider: agent.providerName ?? '' })}
-              </button>
-            </>
-          ) : (
-            <>
-              <CommentCountLabel count={count} />
-              <span aria-hidden className="mx-1.5">
-                ·
-              </span>
-              {t.inspector.commentsApplyHintPrefix}
-              <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground">
-                /apply-comments
-              </code>
-              {t.inspector.commentsApplyHintSuffix}
-            </>
-          )}
-        </IslandHint>
+        <CommentHint
+          count={count}
+          error={error}
+          emptyHint={t.inspector.commentEmptyHint}
+          onApply={() => requestAgent({ text: applyCommentsPrompt(slideId) })}
+        />
       </div>
     </div>
   );
@@ -540,7 +566,7 @@ const SUBMIT_SHORTCUT = IS_APPLE ? '⌘↵' : 'Ctrl ↵';
 
 // Only the digits roll when the count changes; the surrounding words
 // stay put so the pill reads as a counter ticking, not a text swap.
-export function CommentCountLabel({ count }: { count: number }) {
+function CommentCountLabel({ count }: { count: number }) {
   const t = useLocale();
   const [prefix, suffix] = plural(count, t.inspector.commentsCount).split('{count}');
   return (
@@ -588,7 +614,7 @@ function RollingNumber({ value }: { value: number }) {
 // animates its width while the outgoing text blurs out and the new text
 // blurs in. The shell's width is driven by the incoming content alone so
 // it never waits for the old text to unmount.
-export function IslandHint({
+function IslandHint({
   contentKey,
   tone,
   children,

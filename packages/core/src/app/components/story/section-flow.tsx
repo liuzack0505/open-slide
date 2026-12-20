@@ -83,7 +83,7 @@ export function SectionFlow({
     >
       {label}
       {review && item.bridge && (
-        <span className="mt-0.5 block text-[10.5px] leading-snug text-muted-foreground">
+        <span className="mt-0.5 block w-0 min-w-full text-[10.5px] leading-snug text-muted-foreground">
           The listener lacked: {item.bridge}
         </span>
       )}
@@ -99,10 +99,10 @@ export function SectionFlow({
     if (!cards?.length) return;
     let widest = 0;
     for (const card of cards) {
-      const set = card.style.width;
+      const applied = card.style.width;
       card.style.width = '';
       widest = Math.max(widest, Math.ceil(card.getBoundingClientRect().width));
-      card.style.width = set;
+      card.style.width = applied;
     }
     setCardWidth(widest);
   }, [plan]);
@@ -230,7 +230,9 @@ export function SectionFlow({
             aria-label={comments > 0 ? `Comment · ${comments} pending` : 'Comment'}
             title="Leave a comment on a section or slide for the agent (C)"
             className="relative"
-            onClick={() => {
+            onClick={(e) => {
+              // Focus left on the button would swallow the C shortcut.
+              if (e.detail > 0) e.currentTarget.blur();
               if (commentMode) exitCommentMode();
               else setMode('comment');
             }}
@@ -260,8 +262,13 @@ export function SectionFlow({
       <div className="relative min-h-0 flex-1">
         {/* biome-ignore lint/a11y/noStaticElementInteractions: a click on the empty background only drops the pick, which every picked item also does from the keyboard */}
         {/* biome-ignore lint/a11y/useKeyWithClickEvents: see above */}
-        <div className="h-full overflow-auto" onClick={() => onPick(null)}>
-          <div data-plan-flow={commentMode ? '' : undefined} className="relative min-h-full">
+        <div
+          className="h-full overflow-auto"
+          onClick={(e) => {
+            if (!(e.target as Element).closest('[data-inspector-ui]')) onPick(null);
+          }}
+        >
+          <div data-plan-flow className="relative min-h-full">
             {body}
             {plan && <PlanCommentLayer slideId={slideId} plan={plan} />}
           </div>

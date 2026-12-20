@@ -123,7 +123,9 @@ Planning always stops once the plan is written, before production
 A third view beside Slide and Assets, shown only on a deck whose plan has
 sections (a plan that holds only the brief has nothing to show). It
 takes the place of the thumbnail rail and the page area; the agent panel stays.
-The deck opens on it when a review waits or no page is built yet.
+The deck opens on it when a review waits or no page is built yet. Every
+section is as wide as the longest title in the plan needs, up to a limit past
+which a title wraps.
 
 - Read from `plan/slide-plan.md`: sections left to right in order, joined by
   arrows and wrapping; each section lists its slides.
@@ -154,7 +156,8 @@ Aligned with page comments (`apply-comments`):
 | Applied | edited directly in the page | handed over as one content request |
 
 - One chip above the composer counts both kinds; one click applies both and
-  gives one report. Plan comments go first, since a plan change can rebuild a
+  gives one report. The pill at the bottom of the section flow counts the
+  plan's comments and applies both kinds too. Plan comments go first, since a plan change can rebuild a
   page that carries a comment.
 - `apply-comments` reads the markers, removes the ones it applied, and never
   changes the plan's content itself. It passes all plan comments together: a plan revision while a review

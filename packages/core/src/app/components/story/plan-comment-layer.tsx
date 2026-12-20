@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  CommentCountLabel,
+  CommentHint,
   CommentPin,
   Composer,
-  IslandHint,
+  isCommentEscape,
   pinRect,
   type ScreenRect,
 } from '@/components/inspector/comment-layer';
@@ -15,10 +15,9 @@ import {
   removePlanComment,
   updatePlanComment,
 } from '@/lib/agent/story';
-import { requestAgent, useAgentStatus } from '@/lib/agent/use-agent';
+import { requestAgent } from '@/lib/agent/use-agent';
 import { COMMENT_CURSOR } from '@/lib/inspector/freeze-motion';
-import { isTypingTarget } from '@/lib/keys';
-import { format, useLocale } from '@/lib/use-locale';
+import { useLocale } from '@/lib/use-locale';
 import type { PlanComment } from '../../../agent/plan-comments';
 import { countPlanComments, type PlanPick, pickLabel } from '../../../agent/plan-structure';
 import { applyCommentsPrompt } from '../../../agent/prompt';
@@ -42,14 +41,14 @@ const CURSOR_CSS = `
 }
 `;
 
-// The comment mode of a page, over the section flow: the same cursor, hover
-// frame, composer, pins and hint, with a section or slide as the target.
 export function PlanCommentLayer({ slideId, plan }: { slideId: string; plan: PlanView }) {
   const { commentMode, exitCommentMode } = useInspector();
   const t = useLocale();
   const overlayRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<string | null>(null);
-  const [draftKey, setDraftKey] = useState<string | null>(null);
+  // The draft names its section or slide, not a position: the plan can change
+  // under an open composer, and a note must never land on another target.
+  const [draftPick, setDraftPick] = useState<PlanPick | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [layout, setLayout] = useState<Layout>(EMPTY_LAYOUT);
@@ -66,12 +65,15 @@ export function PlanCommentLayer({ slideId, plan }: { slideId: string; plan: Pla
       ]),
     [plan],
   );
-  const draft = targets.find((target) => target.key === draftKey) ?? null;
+  const draft =
+    targets.find(
+      ({ pick }) => pick.section === draftPick?.section && pick.slide === draftPick?.slide,
+    ) ?? null;
 
   useEffect(() => {
     if (commentMode) return;
     setHover(null);
-    setDraftKey(null);
+    setDraftPick(null);
     setOpenId(null);
     setHoverId(null);
   }, [commentMode]);
@@ -109,6 +111,7 @@ export function PlanCommentLayer({ slideId, plan }: { slideId: string; plan: Pla
     measure();
     const resize = new ResizeObserver(schedule);
     resize.observe(host);
+    for (const element of host.querySelectorAll('[data-plan-target]')) resize.observe(element);
     window.addEventListener('resize', schedule);
     return () => {
       cancelAnimationFrame(raf);
@@ -135,20 +138,13 @@ export function PlanCommentLayer({ slideId, plan }: { slideId: string; plan: Pla
       event.stopPropagation();
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       setOpenId(null);
-      setDraftKey(key);
+      setDraftPick(targets.find((target) => target.key === key)?.pick ?? null);
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return;
-      if (isTypingTarget(event.target) && !overlayRef.current?.contains(event.target as Node))
-        return;
-      if (
-        event.target instanceof Element &&
-        event.target.closest('[role="dialog"], [role="menu"], [role="listbox"]')
-      )
-        return;
+      if (!isCommentEscape(event, overlayRef.current)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (draftKey) setDraftKey(null);
+      if (draft) setDraftPick(null);
       else if (openId) setOpenId(null);
       else exitCommentMode();
     };
@@ -162,14 +158,14 @@ export function PlanCommentLayer({ slideId, plan }: { slideId: string; plan: Pla
       host.removeEventListener('click', onClick, true);
       window.removeEventListener('keydown', onKey, true);
     };
-  }, [commentMode, draftKey, openId, exitCommentMode]);
+  }, [commentMode, targets, draft, openId, exitCommentMode]);
 
   const submit = useCallback(
     async (text: string) => {
       if (!draft) return;
       try {
         await addPlanComment(slideId, draft.pick, text);
-        setDraftKey(null);
+        setDraftPick(null);
       } catch (err) {
         failed(t.inspector.commentAddFailed, err);
       }
@@ -215,7 +211,7 @@ export function PlanCommentLayer({ slideId, plan }: { slideId: string; plan: Pla
               open={open}
               hovered={hoverId === comment.id}
               onToggle={() => {
-                setDraftKey(null);
+                setDraftPick(null);
                 setOpenId(open ? null : comment.id);
               }}
               onHover={(hovering) => setHoverId(hovering ? comment.id : null)}
@@ -253,8 +249,6 @@ export function PlanCommentLayer({ slideId, plan }: { slideId: string; plan: Pla
 
 export function PlanCommentHint({ slideId, plan }: { slideId: string; plan: PlanView }) {
   const { commentMode } = useInspector();
-  const t = useLocale();
-  const agent = useAgentStatus();
   if (!commentMode) return null;
   const count = countPlanComments(plan);
   return (
@@ -262,40 +256,11 @@ export function PlanCommentHint({ slideId, plan }: { slideId: string; plan: Plan
       data-inspector-ui
       className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center"
     >
-      <IslandHint
-        contentKey={count === 0 ? 'empty' : agent.connected ? 'count-agent' : 'count'}
-        tone="default"
-      >
-        {count === 0 ? (
-          'Click a section or slide to leave a comment.'
-        ) : agent.connected ? (
-          <>
-            <CommentCountLabel count={count} />
-            <span aria-hidden className="mx-1.5">
-              ·
-            </span>
-            <button
-              type="button"
-              className="pointer-events-auto rounded-[4px] px-1 py-0.5 font-medium text-brand outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/30"
-              onClick={() => requestAgent({ text: applyCommentsPrompt(slideId, count) })}
-            >
-              {format(t.agent.applyCommentsWith, { provider: agent.providerName ?? '' })}
-            </button>
-          </>
-        ) : (
-          <>
-            <CommentCountLabel count={count} />
-            <span aria-hidden className="mx-1.5">
-              ·
-            </span>
-            {t.inspector.commentsApplyHintPrefix}
-            <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground">
-              /apply-comments
-            </code>
-            {t.inspector.commentsApplyHintSuffix}
-          </>
-        )}
-      </IslandHint>
+      <CommentHint
+        count={count}
+        emptyHint="Click a section or slide to leave a comment."
+        onApply={() => requestAgent({ text: applyCommentsPrompt(slideId, count) })}
+      />
     </div>
   );
 }
