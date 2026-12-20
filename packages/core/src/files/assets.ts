@@ -1,7 +1,9 @@
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { SLIDE_ID_RE } from '../editing/slide-ops.ts';
+import { assetImportPath, GLOBAL_SCOPE } from './asset-paths.ts';
 
-export const GLOBAL_SCOPE = '@global';
+export { assetImportPath, GLOBAL_SCOPE };
 export const ASSET_MAX_BYTES = 25 * 1024 * 1024;
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: explicit control-char block list for filename safety
@@ -54,6 +56,25 @@ export function validateAssetName(v: unknown): string | null {
   return trimmed;
 }
 
+const ASSET_DIR_MAX_LENGTH = 400;
+
+export function isAssetFolderName(name: string): boolean {
+  return (
+    name.length >= 1 &&
+    name.length <= 120 &&
+    name === name.trim() &&
+    !ASSET_FORBIDDEN_RE.test(name) &&
+    !name.startsWith('.') &&
+    !name.startsWith('~')
+  );
+}
+
+export function validateAssetDir(v: unknown): string | null {
+  if (v === null || v === undefined || v === '') return '';
+  if (typeof v !== 'string' || v.length > ASSET_DIR_MAX_LENGTH) return null;
+  return v.split('/').every(isAssetFolderName) ? v : null;
+}
+
 function resolveAssetsDir(slidesRoot: string, slideId: string): string | null {
   if (!SLIDE_ID_RE.test(slideId)) return null;
   const slideDir = path.resolve(slidesRoot, slideId);
@@ -75,11 +96,28 @@ export function resolveScopedAssetFile(
   globalAssetsRoot: string,
   scope: string,
   filename: string,
+  dir = '',
 ): string | null {
   const assetsDir = resolveScopedAssetsDir(slidesRoot, globalAssetsRoot, scope);
   if (!assetsDir) return null;
   if (!validateAssetName(filename)) return null;
-  const file = path.resolve(assetsDir, filename);
+  if (validateAssetDir(dir) !== dir) return null;
+  const file = path.resolve(assetsDir, dir, filename);
   if (!file.startsWith(assetsDir + path.sep)) return null;
   return file;
+}
+
+// A folder inside assets that is a link, or sits under one, would list and
+// write files outside the assets folder.
+export async function resolveAssetSubdir(assetsDir: string, dir: string): Promise<string | null> {
+  if (validateAssetDir(dir) !== dir) return null;
+  if (!dir) return assetsDir;
+  const target = path.join(assetsDir, dir);
+  try {
+    const [realRoot, realTarget] = await Promise.all([fs.realpath(assetsDir), fs.realpath(target)]);
+    if (realTarget !== path.join(realRoot, dir)) return null;
+    return (await fs.stat(realTarget)).isDirectory() ? target : null;
+  } catch {
+    return null;
+  }
 }

@@ -412,6 +412,10 @@ export type Locale = {
     scopeGlobal: string;
     /** templates: "{count} file" / "{count} files" */
     fileCount: Plural;
+    folderItemCount: Plural;
+    folderPathAria: string;
+    /** template: "Open folder {name}" */
+    openFolderAria: string;
     createdAt: string;
     modifiedAt: string;
     nameColumn: string;

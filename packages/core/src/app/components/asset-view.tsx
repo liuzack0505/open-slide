@@ -7,6 +7,7 @@ import {
   Columns3,
   File as FileIcon,
   FileImage,
+  Folder,
   ImageIcon,
   LayoutGrid,
   List,
@@ -59,7 +60,9 @@ import {
 } from '@/lib/asset-filter';
 import {
   type AssetEntry,
+  type AssetFolder,
   type AssetUsage,
+  assetImportPath,
   fetchFontAsFile,
   fetchSvgAsFile,
   GLOBAL_ASSET_SCOPE,
@@ -171,7 +174,12 @@ export function AssetView({ slideId }: Props) {
   const lockedToGlobal = slideId === null;
   const [scope, setScope] = useState<Scope>(lockedToGlobal ? 'global' : 'slide');
   const effectiveSlideId = scope === 'global' || slideId === null ? GLOBAL_ASSET_SCOPE : slideId;
-  const { assets, loading, available, upload, rename, remove } = useAssets(effectiveSlideId);
+  const [openFolder, setOpenFolder] = useState({ scopeId: effectiveSlideId, dir: '' });
+  const dir = openFolder.scopeId === effectiveSlideId ? openFolder.dir : '';
+  const { assets, folders, loading, available, upload, rename, remove } = useAssets(
+    effectiveSlideId,
+    dir,
+  );
   const [dragActive, setDragActive] = useState(false);
   const [conflict, setConflict] = useState<ConflictState | null>(null);
   const [preview, setPreview] = useState<AssetEntry | null>(null);
@@ -203,7 +211,21 @@ export function AssetView({ slideId }: Props) {
       ),
     [assets, deferredQuery, sort.direction, sort.key, typeFilter, usageFilter],
   );
-  const existingNames = useMemo(() => new Set(assets.map((asset) => asset.name)), [assets]);
+  const visibleFolders = useMemo(() => {
+    const search = deferredQuery.trim().toLowerCase();
+    return search ? folders.filter((f) => f.name.toLowerCase().includes(search)) : folders;
+  }, [folders, deferredQuery]);
+  // A folder can carry a file's name, and a file cannot be written over it.
+  const existingNames = useMemo(
+    () => new Set([...assets, ...folders].map((entry) => entry.name)),
+    [assets, folders],
+  );
+
+  const openDir = (next: string) => {
+    setOpenFolder({ scopeId: effectiveSlideId, dir: next });
+    setRenaming(null);
+    setQuery('');
+  };
 
   const clearFilters = () => {
     setQuery('');
@@ -285,7 +307,7 @@ export function AssetView({ slideId }: Props) {
   function prepareDelete(asset: AssetEntry) {
     setConfirmDelete(asset);
     setConfirmDeleteUsages(null);
-    listAssetUsages(effectiveSlideId, asset.name)
+    listAssetUsages(effectiveSlideId, asset.name, dir)
       .then((usages) => setConfirmDeleteUsages(usages))
       .catch(() => setConfirmDeleteUsages([]));
   }
@@ -339,10 +361,12 @@ export function AssetView({ slideId }: Props) {
               </TabsList>
             </Tabs>
           )}
-          <p className="min-w-0 truncate text-[12px] text-muted-foreground">
-            <span className="font-mono text-[11.5px]">
-              {scope === 'global' ? 'assets/' : `slides/${slideId}/assets/`}
-            </span>
+          <div className="flex min-w-0 items-center text-[12px] text-muted-foreground">
+            <AssetBreadcrumb
+              root={scope === 'global' ? 'assets/' : `slides/${slideId}/assets/`}
+              dir={dir}
+              onOpen={openDir}
+            />
             {!loading && (
               <>
                 <span className="mx-2 opacity-50">·</span>
@@ -353,7 +377,7 @@ export function AssetView({ slideId }: Props) {
                 </span>
               </>
             )}
-          </p>
+          </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <button
@@ -515,9 +539,9 @@ export function AssetView({ slideId }: Props) {
           <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
             {t.asset.loading}
           </div>
-        ) : assets.length === 0 ? (
+        ) : assets.length === 0 && folders.length === 0 ? (
           <EmptyState />
-        ) : visibleAssets.length === 0 ? (
+        ) : visibleAssets.length === 0 && visibleFolders.length === 0 ? (
           <NoMatchingAssets onClear={clearFilters} />
         ) : (
           <div
@@ -534,6 +558,14 @@ export function AssetView({ slideId }: Props) {
             }
           >
             {viewMode === 'list' ? <AssetListHeader sort={sort} onSort={sortByColumn} /> : null}
+            {visibleFolders.map((folder) => (
+              <FolderTile
+                key={`folder:${folder.name}`}
+                folder={folder}
+                viewMode={viewMode}
+                onOpen={() => openDir(dir ? `${dir}/${folder.name}` : folder.name)}
+              />
+            ))}
             {visibleAssets.map((asset) =>
               renaming === asset.name ? (
                 <RenameAsset
@@ -611,8 +643,7 @@ export function AssetView({ slideId }: Props) {
             const usages = confirmDeleteUsages ?? [];
             setConfirmDelete(null);
             setConfirmDeleteUsages(null);
-            const assetPath =
-              scope === 'global' ? `@assets/${target.name}` : `./assets/${target.name}`;
+            const assetPath = assetImportPath(effectiveSlideId, dir, target.name);
             for (const u of usages) {
               const rev = await revertAssetUsage(u.slideId, assetPath);
               if (!rev.ok) {
@@ -640,7 +671,13 @@ export function AssetView({ slideId }: Props) {
         />
       )}
 
-      {preview && <PreviewDialog asset={preview} scope={scope} onClose={() => setPreview(null)} />}
+      {preview && (
+        <PreviewDialog
+          asset={preview}
+          importPath={assetImportPath(effectiveSlideId, dir, preview.name)}
+          onClose={() => setPreview(null)}
+        />
+      )}
 
       {logoSearchOpen && (
         <LogoSearchDialog
@@ -656,6 +693,100 @@ export function AssetView({ slideId }: Props) {
         />
       )}
     </section>
+  );
+}
+
+function AssetBreadcrumb({
+  root,
+  dir,
+  onOpen,
+}: {
+  root: string;
+  dir: string;
+  onOpen: (dir: string) => void;
+}) {
+  const t = useLocale();
+  const parts = dir ? dir.split('/') : [];
+  const linkClass =
+    'cursor-pointer rounded-[3px] outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30';
+  return (
+    <nav
+      aria-label={t.asset.folderPathAria}
+      className="flex min-w-0 items-center truncate font-mono text-[11.5px]"
+    >
+      {parts.length === 0 ? (
+        <span>{root}</span>
+      ) : (
+        <button type="button" className={linkClass} onClick={() => onOpen('')}>
+          {root}
+        </button>
+      )}
+      {parts.map((part, i) => {
+        const path = parts.slice(0, i + 1).join('/');
+        return i === parts.length - 1 ? (
+          <span key={path} aria-current="page" className="truncate text-foreground">
+            {part}/
+          </span>
+        ) : (
+          <button key={path} type="button" className={linkClass} onClick={() => onOpen(path)}>
+            {part}/
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+function FolderTile({
+  folder,
+  viewMode,
+  onOpen,
+}: {
+  folder: AssetFolder;
+  viewMode: ViewMode;
+  onOpen: () => void;
+}) {
+  const t = useLocale();
+  const count = format(
+    folder.count === 1 ? t.asset.folderItemCount.one : t.asset.folderItemCount.other,
+    { count: folder.count },
+  );
+  const label = format(t.asset.openFolderAria, { name: folder.name });
+  if (viewMode === 'list') {
+    return (
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={label}
+        className="flex min-h-14 cursor-pointer items-center gap-3 rounded-[6px] border border-border bg-card p-2 text-left shadow-edge outline-none transition-[box-shadow,scale] duration-150 hover:shadow-floating focus-visible:ring-2 focus-visible:ring-ring/30 motion-safe:active:scale-[0.995]"
+      >
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-[4px] border border-hairline bg-muted/40">
+          <Folder className="size-5 text-muted-foreground" />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium" title={folder.name}>
+          {folder.name}
+        </span>
+        <span className="folio shrink-0 pr-2">{count}</span>
+      </button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={label}
+      className="flex cursor-pointer flex-col overflow-hidden rounded-[6px] border border-border bg-card text-left shadow-edge outline-none transition-[box-shadow,scale] duration-150 hover:shadow-floating focus-visible:ring-2 focus-visible:ring-ring/30 motion-safe:active:scale-[0.99]"
+    >
+      <span className="flex aspect-square w-full items-center justify-center border-b border-hairline bg-muted/40">
+        <Folder className="size-10 text-muted-foreground" strokeWidth={1.25} />
+      </span>
+      <span className="flex w-full flex-col px-2.5 py-2">
+        <span className="truncate text-[12.5px] font-medium" title={folder.name}>
+          {folder.name}
+        </span>
+        <span className="folio">{count}</span>
+      </span>
+    </button>
   );
 }
 
@@ -1333,15 +1464,14 @@ function NoResultsMessage({ query, t }: { query: string; t: ReturnType<typeof us
 
 function PreviewDialog({
   asset,
-  scope,
+  importPath,
   onClose,
 }: {
   asset: AssetEntry;
-  scope: Scope;
+  importPath: string;
   onClose: () => void;
 }) {
   const isImage = asset.mime.startsWith('image/');
-  const importPath = scope === 'global' ? `@assets/${asset.name}` : `./assets/${asset.name}`;
   const t = useLocale();
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>

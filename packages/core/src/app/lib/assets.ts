@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { assetImportPath, GLOBAL_SCOPE } from '../../files/asset-paths';
 import { changedSlideIds } from './slides';
 
-export const GLOBAL_ASSET_SCOPE = '@global';
+export const GLOBAL_ASSET_SCOPE = GLOBAL_SCOPE;
+
+export { assetImportPath };
 
 export type AssetEntry = {
   name: string;
@@ -13,22 +16,43 @@ export type AssetEntry = {
   unused: boolean;
 };
 
+export type AssetFolder = { name: string; count: number };
+
 export type UploadOptions = { overwrite?: boolean };
 
-export async function listAssets(slideId: string): Promise<AssetEntry[]> {
-  const res = await fetch(`/__assets/${slideId}`);
+function assetEndpoint(
+  slideId: string,
+  dir: string,
+  name?: string,
+  { params = {}, usages = false }: { params?: Record<string, string>; usages?: boolean } = {},
+): string {
+  const query = new URLSearchParams(dir ? { ...params, dir } : params).toString();
+  const file = name === undefined ? '' : `/${encodeURIComponent(name)}${usages ? '/usages' : ''}`;
+  return `/__assets/${slideId}${file}${query ? `?${query}` : ''}`;
+}
+
+async function listAssetFolder(
+  slideId: string,
+  dir: string,
+): Promise<{ assets: AssetEntry[]; folders: AssetFolder[] }> {
+  const res = await fetch(assetEndpoint(slideId, dir));
   if (!res.ok) throw new Error(`GET /__assets/${slideId} ${res.status}`);
-  const data = (await res.json()) as { assets?: AssetEntry[] };
-  return data.assets ?? [];
+  const data = (await res.json()) as { assets?: AssetEntry[]; folders?: AssetFolder[] };
+  return { assets: data.assets ?? [], folders: data.folders ?? [] };
+}
+
+export async function listAssets(slideId: string): Promise<AssetEntry[]> {
+  return (await listAssetFolder(slideId, '')).assets;
 }
 
 export async function uploadAsset(
   slideId: string,
   file: File,
   opts: UploadOptions = {},
+  dir = '',
 ): Promise<Response> {
-  const qs = opts.overwrite ? '?overwrite=1' : '';
-  return fetch(`/__assets/${slideId}/${encodeURIComponent(file.name)}${qs}`, {
+  const params: Record<string, string> = opts.overwrite ? { overwrite: '1' } : {};
+  return fetch(assetEndpoint(slideId, dir, file.name, { params }), {
     method: 'POST',
     headers: {
       'content-type': file.type || 'application/octet-stream',
@@ -38,22 +62,31 @@ export async function uploadAsset(
   });
 }
 
-async function renameAsset(slideId: string, from: string, to: string): Promise<Response> {
-  return fetch(`/__assets/${slideId}/${encodeURIComponent(from)}`, {
+async function renameAsset(
+  slideId: string,
+  dir: string,
+  from: string,
+  to: string,
+): Promise<Response> {
+  return fetch(assetEndpoint(slideId, dir, from), {
     method: 'PATCH',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ name: to }),
   });
 }
 
-async function deleteAsset(slideId: string, name: string): Promise<Response> {
-  return fetch(`/__assets/${slideId}/${encodeURIComponent(name)}`, { method: 'DELETE' });
+async function deleteAsset(slideId: string, dir: string, name: string): Promise<Response> {
+  return fetch(assetEndpoint(slideId, dir, name), { method: 'DELETE' });
 }
 
 export type AssetUsage = { slideId: string; count: number };
 
-export async function listAssetUsages(slideId: string, name: string): Promise<AssetUsage[]> {
-  const res = await fetch(`/__assets/${slideId}/${encodeURIComponent(name)}/usages`);
+export async function listAssetUsages(
+  slideId: string,
+  name: string,
+  dir = '',
+): Promise<AssetUsage[]> {
+  const res = await fetch(assetEndpoint(slideId, dir, name, { usages: true }));
   if (!res.ok) return [];
   const data = (await res.json().catch(() => null)) as { usages?: AssetUsage[] } | null;
   return data?.usages ?? [];
@@ -194,6 +227,7 @@ export async function fetchFontAsFile(
 
 export type UseAssetsResult = {
   assets: AssetEntry[];
+  folders: AssetFolder[];
   loading: boolean;
   available: boolean;
   upload: (file: File, opts?: UploadOptions) => Promise<{ ok: boolean; status: number }>;
@@ -204,25 +238,32 @@ export type UseAssetsResult = {
 
 const NOOP_RESULT = { ok: false, status: 0 } as const;
 
-export function useAssets(slideId: string): UseAssetsResult {
+export function useAssets(slideId: string, dir = ''): UseAssetsResult {
   const available = import.meta.env.DEV;
-  const [assets, setAssets] = useState<AssetEntry[]>([]);
+  const [listing, setListing] = useState<{ assets: AssetEntry[]; folders: AssetFolder[] }>({
+    assets: [],
+    folders: [],
+  });
   const [loading, setLoading] = useState(available);
+  // A refresh that answers after the user opened another folder must not
+  // replace that folder's listing.
+  const latest = useRef({ slideId, dir });
+  latest.current = { slideId, dir };
 
   const refresh = useCallback(async () => {
     if (!available) return;
-    const next = await listAssets(slideId);
-    setAssets(next);
-  }, [slideId]);
+    const next = await listAssetFolder(slideId, dir);
+    if (latest.current.slideId === slideId && latest.current.dir === dir) setListing(next);
+  }, [slideId, dir]);
 
   useEffect(() => {
     if (!available) return;
     let cancelled = false;
     setLoading(true);
-    listAssets(slideId)
+    listAssetFolder(slideId, dir)
       .then((next) => {
         if (!cancelled) {
-          setAssets(next);
+          setListing(next);
           setLoading(false);
         }
       })
@@ -232,7 +273,7 @@ export function useAssets(slideId: string): UseAssetsResult {
     return () => {
       cancelled = true;
     };
-  }, [slideId]);
+  }, [slideId, dir]);
 
   useEffect(() => {
     if (!available || !import.meta.hot) return;
@@ -258,32 +299,32 @@ export function useAssets(slideId: string): UseAssetsResult {
   const upload = useCallback(
     async (file: File, opts?: UploadOptions) => {
       if (!available) return NOOP_RESULT;
-      const res = await uploadAsset(slideId, file, opts);
+      const res = await uploadAsset(slideId, file, opts, dir);
       if (res.ok) await refresh();
       return { ok: res.ok, status: res.status };
     },
-    [slideId, refresh],
+    [slideId, dir, refresh],
   );
 
   const rename = useCallback(
     async (from: string, to: string) => {
       if (!available) return NOOP_RESULT;
-      const res = await renameAsset(slideId, from, to);
+      const res = await renameAsset(slideId, dir, from, to);
       if (res.ok) await refresh();
       return { ok: res.ok, status: res.status };
     },
-    [slideId, refresh],
+    [slideId, dir, refresh],
   );
 
   const remove = useCallback(
     async (name: string) => {
       if (!available) return NOOP_RESULT;
-      const res = await deleteAsset(slideId, name);
+      const res = await deleteAsset(slideId, dir, name);
       if (res.ok) await refresh();
       return { ok: res.ok, status: res.status };
     },
-    [slideId, refresh],
+    [slideId, dir, refresh],
   );
 
-  return { assets, loading, available, upload, rename, remove, refresh };
+  return { ...listing, loading, available, upload, rename, remove, refresh };
 }
