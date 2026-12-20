@@ -9,7 +9,12 @@ import {
   type StoryBrief,
   withReadyBy,
 } from './brief.ts';
-import { parseBriefHeader, serializeBriefHeader, writeBriefIntoPlan } from './brief-header.ts';
+import {
+  parseBriefHeader,
+  parsePlanReview,
+  serializeBriefHeader,
+  writeBriefIntoPlan,
+} from './brief-header.ts';
 import { extractBriefBlock, stripBriefBlock } from './prompt.ts';
 
 const brief: StoryBrief = {
@@ -40,7 +45,6 @@ const brief: StoryBrief = {
   ],
   previousDecks: 'slides/old-talk',
   theme: '',
-  review: true,
 };
 
 describe('brief header', () => {
@@ -49,7 +53,7 @@ describe('brief header', () => {
     expect(text).toContain(
       '- RTX5090-server-2:~/exp/two-step — mask acceptance results; files: masks/, poses/',
     );
-    expect(text).toContain('Review: on');
+    expect(text).not.toContain('Review:');
     expect(parseBriefHeader(text)).toEqual(brief);
   });
 
@@ -62,6 +66,19 @@ describe('brief header', () => {
     expect(next).not.toContain('- local:~/x\n');
     expect(next.endsWith('## Section — Intro\nbody\n')).toBe(true);
     expect(parseBriefHeader(next).topic).toBe(brief.topic);
+  });
+
+  it('keeps a waiting review and drops the old review choice', () => {
+    const waiting = `# T\n\nTopic: t\nReview: waiting (patch 2)\nSources:\n- local:~/x\n`;
+    expect(writeBriefIntoPlan(brief, waiting)).toContain('Review: waiting (patch 2)');
+    expect(parsePlanReview(waiting)).toEqual({ patch: 2 });
+    expect(parsePlanReview('# T\n\nReview: waiting\n')).toEqual({ patch: null });
+    for (const old of ['on', 'off']) {
+      const text = `# T\n\nTopic: t\nReview: ${old}\n`;
+      expect(parsePlanReview(text)).toBeNull();
+      expect(writeBriefIntoPlan(brief, text)).not.toContain('Review:');
+    }
+    expect(parsePlanReview('# T\n\n## Section — A\nReview: waiting\n')).toBeNull();
   });
 
   it('reports missing required fields and remote hosts', () => {

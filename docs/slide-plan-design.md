@@ -18,6 +18,10 @@ Words: [`story-decks/CONTEXT.md`](story-decks/CONTEXT.md). Decisions:
 | "Patch the plan" in the agent panel, or its chip above the composer (a deck whose `plan/slide-plan.md` has sections) | patch form → `/slide-patch` |
 | `/slide-patch …` or a content change on a deck that has `plan/slide-plan.md` | `slide-patch` runs |
 | A look change on any deck | built-in: inspector, visual editor, `slide-authoring` |
+| "Section flow" in the top bar, beside Slide and Assets (a deck that has a plan) | section flow |
+| The agent stops for a review | section flow opens once; its button shows a dot while the review waits |
+| "Start building" in the section flow, or saying so in chat | the review ends; production and the build run |
+| "Apply comments" chip above the composer | `apply-comments` runs over page and plan comments |
 
 The brief and patch forms cover the panel below its top row; the message box
 is hidden under them. "Chat" in the top row goes back to the conversation.
@@ -33,7 +37,7 @@ descriptions and the panel system prompt. When unclear, the agent asks once:
 
 Fields: topic, audience, report time, ready by (default report − 2 h, also filled
 when the agent pre-fills a report time or the brief is saved without one), length,
-draft structure, sources, previous decks, theme, review checkbox.
+draft structure, sources, previous decks, theme.
 Required: topic, audience, report time, at least one source.
 
 A source is `Local` or a host alias read from `~/.ssh/config` (wildcards
@@ -55,7 +59,6 @@ Report: 2026-12-12 14:00
 Ready by: 2026-12-12 12:00
 Length: 20 min
 Theme: none
-Review: off
 Sources:
 - RTX5090-server-2:~/exp/two-step — mask acceptance results; files: masks/, poses/
 - local:~/data/objects — ten-object renders
@@ -69,6 +72,10 @@ The form always opens blank; only a brief the agent sends in its reply pre-fills
 its own form. A deck has one plan: on a planned deck the panel offers the patch
 form instead. The plan's `# ` heading is a plan title; no skill writes the deck's
 `meta.title` (the user names the deck in open-slide).
+
+The skills add `Review: waiting` to the header while a review waits and remove
+it when the review ends. A plan that still has `Review: on` or `Review: off`
+from an older version is read as having no review waiting.
 
 ## Patch form
 
@@ -90,7 +97,75 @@ out. A plain-language request that leads the agent into a plan skill is not
 caught. If the patch is not sent after its sources were added, a toast says why;
 the sources stay in the header.
 
-### Session sources
+## Review
+
+Planning always stops once the plan is written, before production
+(`story-decks/adr/0003`). The order is: brief → survey → gap check → asset plan
+→ write the plan → **review** → produce assets → build.
+
+- The first plan always stops. A patch stops only when it proposes a bridge.
+- A bridge is a section or slide the agent proposes to close a gap. In the plan
+  it carries a field, `Bridge: <what the listener lacked>`, in the section
+  preamble or the slide block. The field exists only while the review waits:
+  when the review ends it is dropped and the bridge is plain content.
+- The user changes the structure only through chat or comments (below). A
+  structure change during a review rewrites the plan and returns to review.
+- "Start building" puts that message into the chat as if typed. It is enabled
+  even when plan comments wait; they stay on their sections for a later apply.
+- When the user drops a section, slide or bridge, the agent obeys, repairs the
+  neighbors, and lists in its final message each gap the removal left open.
+- While the agent waits, the panel shows "Waiting for your review" and the
+  time the deck would be ready if the build started now.
+
+## Section flow
+
+A third view beside Slide and Assets, shown only on a deck that has a plan. It
+takes the place of the thumbnail rail and the page area; the agent panel stays.
+The deck opens on it when a review waits or no page is built yet.
+
+- Read from `plan/slide-plan.md`: sections left to right in order, joined by
+  arrows and wrapping; each section lists its slides.
+- While a review waits, bridges have their own color and show what the listener
+  lacked. At a patch review three kinds are told apart: bridges, parts the patch
+  added or changed (the `(patch <n>)` mark), and the rest. Outside a review
+  every section has one color.
+- It changes nothing by itself: no add, edit, delete or reorder controls.
+- **Pick.** With Comment off, a click picks one section or slide, as the
+  built-in element selection does on a page. The pick shows as a chip above the
+  composer and goes with the next message, naming the section, or the section
+  and slide title, as the plan has them.
+- **Comment.** With Comment on, a click opens a note box on the section or
+  slide. Posting saves the comment at once.
+
+### Plan comments
+
+Aligned with page comments (`apply-comments`):
+
+| | Page comment | Plan comment |
+| --- | --- | --- |
+| Saved | marker inside the page's source, first child of its element | marker in `plan/slide-plan.md`, first line under the section or slide heading |
+| Marker | `{/* @slide-comment id=… ts=… text=… */}` | `<!-- @plan-comment id="c-<8hex>" ts="<ISO>" text="<base64url JSON>" -->` |
+| Applied | edited directly in the page | handed over as one content request |
+
+- One chip above the composer counts both kinds; one click applies both and
+  gives one report. Plan comments go first, since a plan change can rebuild a
+  page that carries a comment.
+- `apply-comments` reads and removes the markers and never changes the plan
+  itself. It passes all plan comments together: a plan revision while a review
+  waits (then back to review), one `/slide-patch` on a built deck.
+- On a story deck, a page comment that asks for a content change (what a page
+  says, its assets, pages added or removed) joins the same `/slide-patch`; a
+  look note is edited directly as before. Decks without a plan are unchanged.
+- Posting a plan comment writes the plan, so it is refused with "wait until it
+  finishes" while a turn runs on the deck (plan lock).
+
+## Assets view
+
+Subfolders of a deck's `assets/` are shown as tiles that open, with a
+breadcrumb path back, at any depth. An upload goes into the open folder.
+Creating, renaming and deleting folders is not offered.
+
+## Session sources
 
 A source can be a Claude Code session the user ran the experiments in, instead
 of a folder: `- <host>:session=<id> — <what to take>`. It has no folder or
@@ -117,7 +192,8 @@ ticked files: the agent picks the folders to explore from the digest.
 ## Skills (shipped from `packages/core/skills/`, installed by `sync:skills`)
 
 - `slide-plan` — reads the brief, surveys every source, plans the story locally,
-  produces assets, then continues into `slide-plan-build`.
+  writes the plan, stops for the review, then produces assets and continues
+  into `slide-plan-build`.
   - Local source: the panel agent surveys and produces directly into the deck.
   - Host sources: the panel agent does the work itself over SSH
     (`slide-plan/SOURCES.md`). It reads with plain commands, writes scripts
@@ -130,8 +206,8 @@ ticked files: the agent picks the folders to explore from the digest.
     on the host and fetched with `scp` into `slides/<id>/assets/`. Nothing on
     a host is written outside the staging folder, and nothing there is
     deleted: the user removes it.
-  - Stops only when `Review: on` (the user accepts the plan) or when a production step would
-    end after "Ready by" (per step: full or cheaper version).
+  - Stops for the review, every time, and after it when a production step
+    would end after "Ready by" (per step: full or cheaper version).
 - `slide-plan-build` — builds `slides/<id>/index.tsx` from `plan/` + `assets/`
   and applies pending patches (`plan/patches/` files newer than
   `plan/build.json`) with surgical page edits. Records applied patches in
@@ -144,7 +220,10 @@ ticked files: the agent picks the folders to explore from the digest.
     text and accent, neutral without a theme.
 - `slide-patch` — content change: same survey/produce loop for new assets only
   (hosts return asset zips), writes `plan/patches/patch-<n>.md` and updates
-  the plan, then `slide-plan-build` applies it.
+  the plan, then `slide-plan-build` applies it. Stops for a review before
+  production when it proposes a bridge.
+- `apply-comments` — applies page comments as before, and hands plan comments
+  (and, on a story deck, content notes left on a page) to the plan skills.
 
 Plan folder inside a deck:
 
@@ -153,7 +232,7 @@ slides/<id>/
 ├── index.tsx
 ├── assets/{pictures,figures,icons,videos}/
 └── plan/
-    ├── slide-plan.md     header = brief; body = sections/slides
+    ├── slide-plan.md     header = brief; body = sections/slides, plan comments
     ├── manifest.csv
     ├── build.json        applied patches
     ├── patches/patch-<n>.md

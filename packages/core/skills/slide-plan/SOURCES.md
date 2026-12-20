@@ -76,7 +76,7 @@ Search the timeline with `grep -n -i "<topic>" …/digest.md | head -50` inside 
 
 ### H3. Produce
 
-Write each production step as a script in `slides/<id>/plan/jobs/`, send it as in H2, and have it write its outputs under `~/slideplan-out/<plan>/assets/<kind>/<file name>`, the paths the plan will name. Follow the asset rules of `slide-plan` step 6.
+Write each production step as a script in `slides/<id>/plan/jobs/`, send it as in H2, and have it write its outputs under `~/slideplan-out/<plan>/assets/<kind>/<file name>`, the paths the plan names. Follow the asset rules of `slide-plan` step 7.
 
 A step that ends within a minute runs directly: `<ssh> <host> 'bash ~/slideplan-out/<plan>/<name>.sh'`.
 
