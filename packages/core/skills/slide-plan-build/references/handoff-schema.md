@@ -87,7 +87,7 @@ Field rules:
 
 A line `<!-- @plan-comment id="c-<8hex>" ts="<ISO>" text="<base64url(JSON)>" -->` under a section or slide heading is a comment the user left there in the section flow. It is not part of the plan's content.
 
-- Only open-slide writes these lines, when the user posts or deletes a comment in the section flow, and `apply-comments` removes the ones it applied. No other skill adds or removes one.
+- Only open-slide writes these lines, when the user posts, edits or deletes a comment in the section flow, and `apply-comments` removes the ones it applied. No other skill adds or removes one.
 - Every skill that rewrites or moves a block keeps its comment lines as the first lines under the block's heading. When a block is removed, its comment lines go with it.
 - `slide-plan-build` ignores them.
 

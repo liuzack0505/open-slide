@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { addPlanComment, parsePlanCommentLine, removePlanComment } from './plan-comments.ts';
+import {
+  addPlanComment,
+  parsePlanCommentLine,
+  removePlanComment,
+  updatePlanComment,
+} from './plan-comments.ts';
 import { countPlanComments, parsePlanStructure } from './plan-structure.ts';
 
 const PLAN = `# T
@@ -50,6 +55,16 @@ describe('plan comments', () => {
     expect(id).toMatch(/^c-[a-f0-9]{8}$/);
     expect(removePlanComment(added?.markdown ?? '', id)).toBe(PLAN);
     expect(removePlanComment(PLAN, id)).toBeNull();
+  });
+
+  it('rewrites the note of one comment and keeps its id, time and place', () => {
+    const added = addPlanComment(PLAN, { section: 'Intro' }, 'old');
+    const id = added?.comment.id ?? '';
+    const next = updatePlanComment(added?.markdown ?? '', id, 'new note');
+    const comment = parsePlanStructure(next ?? '').sections[0].comments[0];
+    expect(comment).toEqual({ id, ts: added?.comment.ts, note: 'new note' });
+    expect(removePlanComment(next ?? '', id)).toBe(PLAN);
+    expect(updatePlanComment(PLAN, id, 'x')).toBeNull();
   });
 
   it('reads nothing from a line that only looks like a marker', () => {

@@ -96,6 +96,10 @@ export async function addPlanComment(
   await request('/__story/comments', post({ slideId, ...target, text }));
 }
 
+export async function updatePlanComment(slideId: string, id: string, text: string): Promise<void> {
+  await request(`/__story/comments/${id}`, { ...post({ slideId, text }), method: 'PUT' });
+}
+
 export async function removePlanComment(slideId: string, id: string): Promise<void> {
   await request(`/__story/comments/${id}?slideId=${encodeURIComponent(slideId)}`, {
     method: 'DELETE',

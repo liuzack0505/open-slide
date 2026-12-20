@@ -138,7 +138,7 @@ The deck opens on it when a review waits or no page is built yet.
   and slide title, as the plan has them.
 - **Comment.** With Comment on, a click opens a note box on the section or
   slide. Posting saves the comment at once. A count on the module opens its
-  comments, where each can be deleted.
+  comments, where each can be edited or deleted, as a page comment can.
 
 ### Plan comments
 

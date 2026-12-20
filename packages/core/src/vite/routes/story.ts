@@ -18,6 +18,7 @@ import {
   PLAN_COMMENT_ID_RE,
   PLAN_COMMENT_MAX,
   removePlanComment,
+  updatePlanComment,
 } from '../../agent/plan-comments.ts';
 import {
   addPlanSources,
@@ -54,6 +55,7 @@ import { type ApiContext, BodyTooLargeError, json, readBody } from './context.ts
 // GET  /__story/brief?slideId=            → { brief, sections, exists }
 // GET  /__story/plan?slideId=             → { plan: PlanView | null }
 // POST   /__story/comments { slideId, section, slide?, text }  → { ok, id }
+// PUT    /__story/comments/:id { slideId, text }  → { ok }
 // DELETE /__story/comments/:id?slideId=    → { ok }
 // POST /__story/sources { slideId, sources, sessionId? } → { ok }   appends to the plan's Sources
 // POST /__story/brief { slideId, brief, sessionId? }  → { ok, file }
@@ -182,14 +184,14 @@ export function registerStoryRoutes(server: ViteDevServer, ctx: ApiContext): voi
       const commentId = /^\/comments\/([^/]+)$/.exec(url.pathname)?.[1];
       if (
         (url.pathname === '/comments' && method === 'POST') ||
-        (commentId && method === 'DELETE')
+        (commentId && (method === 'DELETE' || method === 'PUT'))
       ) {
-        const guard = validateMutationRequest(req, { requireJsonBody: method === 'POST' });
+        const guard = validateMutationRequest(req, { requireJsonBody: method !== 'DELETE' });
         if (!guard.ok) return json(res, guard.status, { error: guard.error });
-        const body =
-          method === 'POST'
-            ? ((await readBody(req, 64 * 1024)) as Record<string, unknown>)
-            : { slideId: url.searchParams.get('slideId') };
+        const body: Record<string, unknown> =
+          method === 'DELETE'
+            ? { slideId: url.searchParams.get('slideId') }
+            : ((await readBody(req, 64 * 1024)) as Record<string, unknown>);
         const slideId = typeof body.slideId === 'string' ? body.slideId : '';
         if (!SLIDE_ID_RE.test(slideId)) return json(res, 400, { error: 'invalid slide id' });
         // A comment is a write into the plan, and the agent of any turn on
@@ -198,20 +200,27 @@ export function registerStoryRoutes(server: ViteDevServer, ctx: ApiContext): voi
           return json(res, 409, { error: PLAN_BUSY });
         }
         const deckDir = path.join(ctx.slidesRoot, slideId);
+        const note = typeof body.text === 'string' ? body.text.trim() : '';
+        if (method !== 'DELETE') {
+          if (!note) return json(res, 400, { error: 'missing text' });
+          if (note.length > PLAN_COMMENT_MAX) return json(res, 413, { error: 'comment too long' });
+        }
         if (commentId) {
           if (!PLAN_COMMENT_ID_RE.test(commentId)) return json(res, 400, { error: 'invalid id' });
           recordWrite(planFile(deckDir));
-          const removed = await editPlan(deckDir, (text) => removePlanComment(text, commentId));
-          return removed ? json(res, 200, { ok: true }) : json(res, 404, { error: 'not found' });
+          const changed = await editPlan(deckDir, (text) =>
+            method === 'DELETE'
+              ? removePlanComment(text, commentId)
+              : updatePlanComment(text, commentId, note),
+          );
+          return changed ? json(res, 200, { ok: true }) : json(res, 404, { error: 'not found' });
         }
         const section = typeof body.section === 'string' ? body.section : '';
         const slide = typeof body.slide === 'string' ? body.slide : undefined;
-        const note = typeof body.text === 'string' ? body.text.trim() : '';
-        if (!section || !note) return json(res, 400, { error: 'missing section or text' });
+        if (!section) return json(res, 400, { error: 'missing section' });
         if (section.length > PLAN_NAME_MAX || (slide?.length ?? 0) > PLAN_NAME_MAX) {
           return json(res, 400, { error: 'invalid section or slide' });
         }
-        if (note.length > PLAN_COMMENT_MAX) return json(res, 413, { error: 'comment too long' });
         recordWrite(planFile(deckDir));
         let id = '';
         const added = await editPlan(deckDir, (text) => {

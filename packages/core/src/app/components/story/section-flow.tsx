@@ -1,9 +1,14 @@
-import { ArrowRight, Hammer, MessageSquare, Trash2, Workflow } from 'lucide-react';
+import { ArrowRight, Hammer, MessageSquare, Pencil, Trash2, Workflow } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { toast } from 'sonner';
 import { useInspector } from '@/components/inspector/inspector-provider';
 import { Button } from '@/components/ui/button';
-import { addPlanComment, type PlanView, removePlanComment } from '@/lib/agent/story';
+import {
+  addPlanComment,
+  type PlanView,
+  removePlanComment,
+  updatePlanComment,
+} from '@/lib/agent/story';
 import { requestAgent, useAgentSessions } from '@/lib/agent/use-agent';
 import { cn, pad2 } from '@/lib/utils';
 import { PLAN_COMMENT_MAX, type PlanComment } from '../../../agent/plan-comments';
@@ -288,6 +293,12 @@ function Badge({ kind }: { kind: Marked }) {
   );
 }
 
+const NOTE_INPUT =
+  'block w-full resize-none rounded-[6px] border border-border bg-background px-2 py-1.5 text-[11.5px] leading-snug outline-none placeholder:text-muted-foreground/70 focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring/30';
+
+const NOTE_ACTION =
+  'flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-[4px] text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-3';
+
 function NoteBox({
   slideId,
   target,
@@ -315,6 +326,16 @@ function NoteBox({
       setSaving(false);
     }
   };
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const saveEdit = async () => {
+    const note = editing?.text.trim();
+    if (!editing || !note || busy || saving) return;
+    const saved = await run(
+      () => updatePlanComment(slideId, editing.id, note),
+      "Couldn't update the comment",
+    );
+    if (saved) setEditing(null);
+  };
   const post = async () => {
     const note = text.trim();
     if (!note || busy || saving) return;
@@ -329,27 +350,67 @@ function NoteBox({
       className="cursor-default border-t border-hairline bg-background px-2.5 py-2"
       onClick={(e) => e.stopPropagation()}
     >
-      {comments.map((comment) => (
-        <div key={comment.id} className="mb-1.5 flex items-start gap-1.5">
-          <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-[11.5px] leading-snug">
-            {comment.note}
-          </p>
-          <button
-            type="button"
-            aria-label="Delete comment"
-            disabled={saving || busy}
-            onClick={() =>
-              run(() => removePlanComment(slideId, comment.id), "Couldn't delete the comment")
-            }
-            className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-[4px] text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-3"
-          >
-            <Trash2 />
-          </button>
-        </div>
-      ))}
+      {comments.map((comment) =>
+        editing?.id === comment.id ? (
+          <div key={comment.id} className="mb-2">
+            <textarea
+              // biome-ignore lint/a11y/noAutofocus: opened by the user's own click on Edit
+              autoFocus
+              rows={2}
+              value={editing.text}
+              maxLength={PLAN_COMMENT_MAX}
+              onChange={(e) => setEditing({ id: comment.id, text: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setEditing(null);
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void saveEdit();
+              }}
+              aria-label="Edit comment"
+              className={NOTE_INPUT}
+            />
+            <div className="mt-1 flex justify-end gap-1.5">
+              <Button size="xs" variant="ghost" onClick={() => setEditing(null)}>
+                Cancel
+              </Button>
+              <Button
+                size="xs"
+                disabled={busy || saving || !editing.text.trim()}
+                onClick={() => void saveEdit()}
+              >
+                Save
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div key={comment.id} className="mb-1.5 flex items-start gap-0.5">
+            <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-[11.5px] leading-snug">
+              {comment.note}
+            </p>
+            <button
+              type="button"
+              aria-label="Edit comment"
+              disabled={saving || busy}
+              onClick={() => setEditing({ id: comment.id, text: comment.note })}
+              className={NOTE_ACTION}
+            >
+              <Pencil />
+            </button>
+            <button
+              type="button"
+              aria-label="Delete comment"
+              disabled={saving || busy}
+              onClick={() =>
+                run(() => removePlanComment(slideId, comment.id), "Couldn't delete the comment")
+              }
+              className={NOTE_ACTION}
+            >
+              <Trash2 />
+            </button>
+          </div>
+        ),
+      )}
       <textarea
         // biome-ignore lint/a11y/noAutofocus: the box opens on the user's own click, to type at once
-        autoFocus
+        autoFocus={!editing}
         rows={2}
         value={text}
         maxLength={PLAN_COMMENT_MAX}
@@ -360,7 +421,7 @@ function NoteBox({
         }}
         aria-label="Comment for the agent"
         placeholder="Describe a change for the agent…"
-        className="block w-full resize-none rounded-[6px] border border-border bg-background px-2 py-1.5 text-[11.5px] leading-snug outline-none placeholder:text-muted-foreground/70 focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring/30"
+        className={NOTE_INPUT}
       />
       <div className="mt-1.5 flex items-center justify-end gap-1.5">
         {busy && (
