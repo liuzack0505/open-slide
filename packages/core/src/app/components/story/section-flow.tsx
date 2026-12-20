@@ -1,5 +1,5 @@
 import { ArrowRight, Hammer, MessageSquare, Pencil, Trash2, Workflow } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useInspector } from '@/components/inspector/inspector-provider';
 import { Button } from '@/components/ui/button';
@@ -293,11 +293,74 @@ function Badge({ kind }: { kind: Marked }) {
   );
 }
 
-const NOTE_INPUT =
-  'block w-full resize-none rounded-[6px] border border-border bg-background px-2 py-1.5 text-[11.5px] leading-snug outline-none placeholder:text-muted-foreground/70 focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring/30';
-
 const NOTE_ACTION =
   'flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-[4px] text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-3';
+
+function NoteInput({
+  initial = '',
+  label,
+  placeholder,
+  submitLabel,
+  cancelLabel,
+  busy,
+  saving,
+  inputRef,
+  onSubmit,
+  onCancel,
+}: {
+  initial?: string;
+  label: string;
+  placeholder?: string;
+  submitLabel: string;
+  cancelLabel: string;
+  busy: boolean;
+  saving: boolean;
+  inputRef?: RefObject<HTMLTextAreaElement | null>;
+  onSubmit: (note: string) => Promise<boolean>;
+  onCancel: () => void;
+}) {
+  const [text, setText] = useState(initial);
+  const note = text.trim();
+  const ready = !busy && !saving && note !== '' && note !== initial.trim();
+  const submit = async () => {
+    if (ready && (await onSubmit(note))) setText(initial);
+  };
+  return (
+    <>
+      <textarea
+        ref={inputRef}
+        // biome-ignore lint/a11y/noAutofocus: shown by the user's own click, to type at once
+        autoFocus
+        rows={2}
+        value={text}
+        maxLength={PLAN_COMMENT_MAX}
+        disabled={saving}
+        onFocus={(e) => e.currentTarget.setSelectionRange(text.length, text.length)}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') onCancel();
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void submit();
+        }}
+        aria-label={label}
+        placeholder={placeholder}
+        className="block w-full resize-none rounded-[6px] border border-border bg-background px-2 py-1.5 text-[11.5px] leading-snug outline-none placeholder:text-muted-foreground/70 focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-60"
+      />
+      <div className="mt-1.5 flex items-center justify-end gap-1.5">
+        {busy && (
+          <span className="mr-auto text-[10.5px] text-muted-foreground">
+            Wait until the agent finishes.
+          </span>
+        )}
+        <Button size="xs" variant="ghost" disabled={saving} onClick={onCancel}>
+          {cancelLabel}
+        </Button>
+        <Button size="xs" disabled={!ready} onClick={() => void submit()}>
+          {submitLabel}
+        </Button>
+      </div>
+    </>
+  );
+}
 
 function NoteBox({
   slideId,
@@ -312,7 +375,6 @@ function NoteBox({
   busy: boolean;
   onClose: () => void;
 }) {
-  const [text, setText] = useState('');
   const [saving, setSaving] = useState(false);
   const run = async (work: () => Promise<void>, failed: string) => {
     setSaving(true);
@@ -326,23 +388,21 @@ function NoteBox({
       setSaving(false);
     }
   };
-  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
-  const saveEdit = async () => {
-    const note = editing?.text.trim();
-    if (!editing || !note || busy || saving) return;
-    const saved = await run(
-      () => updatePlanComment(slideId, editing.id, note),
-      "Couldn't update the comment",
-    );
-    if (saved) setEditing(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editing = comments.find((comment) => comment.id === editingId) ?? null;
+  const newNote = useRef<HTMLTextAreaElement>(null);
+  // The new-note input is disabled while a save runs, so focus returns to it
+  // only once the save has settled.
+  const refocus = useRef(false);
+  const stopEditing = () => {
+    setEditingId(null);
+    refocus.current = true;
   };
-  const post = async () => {
-    const note = text.trim();
-    if (!note || busy || saving) return;
-    if (await run(() => addPlanComment(slideId, target, note), "Couldn't add the comment")) {
-      setText('');
-    }
-  };
+  useEffect(() => {
+    if (!refocus.current || saving || editing) return;
+    refocus.current = false;
+    newNote.current?.focus();
+  });
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: only keeps a click inside the box from dropping the pick behind it
     // biome-ignore lint/a11y/useKeyWithClickEvents: see above
@@ -351,34 +411,25 @@ function NoteBox({
       onClick={(e) => e.stopPropagation()}
     >
       {comments.map((comment) =>
-        editing?.id === comment.id ? (
+        comment === editing ? (
           <div key={comment.id} className="mb-2">
-            <textarea
-              // biome-ignore lint/a11y/noAutofocus: opened by the user's own click on Edit
-              autoFocus
-              rows={2}
-              value={editing.text}
-              maxLength={PLAN_COMMENT_MAX}
-              onChange={(e) => setEditing({ id: comment.id, text: e.target.value })}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') setEditing(null);
-                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void saveEdit();
+            <NoteInput
+              initial={comment.note}
+              label="Edit comment"
+              submitLabel="Save"
+              cancelLabel="Cancel"
+              busy={busy}
+              saving={saving}
+              onSubmit={async (note) => {
+                const saved = await run(
+                  () => updatePlanComment(slideId, comment.id, note),
+                  "Couldn't update the comment",
+                );
+                if (saved) stopEditing();
+                return saved;
               }}
-              aria-label="Edit comment"
-              className={NOTE_INPUT}
+              onCancel={stopEditing}
             />
-            <div className="mt-1 flex justify-end gap-1.5">
-              <Button size="xs" variant="ghost" onClick={() => setEditing(null)}>
-                Cancel
-              </Button>
-              <Button
-                size="xs"
-                disabled={busy || saving || !editing.text.trim()}
-                onClick={() => void saveEdit()}
-              >
-                Save
-              </Button>
-            </div>
           </div>
         ) : (
           <div key={comment.id} className="mb-1.5 flex items-start gap-0.5">
@@ -388,8 +439,8 @@ function NoteBox({
             <button
               type="button"
               aria-label="Edit comment"
-              disabled={saving || busy}
-              onClick={() => setEditing({ id: comment.id, text: comment.note })}
+              disabled={saving || busy || editing !== null}
+              onClick={() => setEditingId(comment.id)}
               className={NOTE_ACTION}
             >
               <Pencil />
@@ -408,34 +459,19 @@ function NoteBox({
           </div>
         ),
       )}
-      <textarea
-        // biome-ignore lint/a11y/noAutofocus: the box opens on the user's own click, to type at once
-        autoFocus={!editing}
-        rows={2}
-        value={text}
-        maxLength={PLAN_COMMENT_MAX}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') onClose();
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void post();
-        }}
-        aria-label="Comment for the agent"
+      <NoteInput
+        inputRef={newNote}
+        label="Comment for the agent"
         placeholder="Describe a change for the agent…"
-        className={NOTE_INPUT}
+        submitLabel="Post"
+        cancelLabel="Close"
+        busy={busy}
+        saving={saving}
+        onSubmit={(note) =>
+          run(() => addPlanComment(slideId, target, note), "Couldn't add the comment")
+        }
+        onCancel={onClose}
       />
-      <div className="mt-1.5 flex items-center justify-end gap-1.5">
-        {busy && (
-          <span className="mr-auto text-[10.5px] text-muted-foreground">
-            Wait until the agent finishes.
-          </span>
-        )}
-        <Button size="xs" variant="ghost" onClick={onClose}>
-          Close
-        </Button>
-        <Button size="xs" disabled={busy || saving || !text.trim()} onClick={() => void post()}>
-          Post
-        </Button>
-      </div>
     </div>
   );
 }

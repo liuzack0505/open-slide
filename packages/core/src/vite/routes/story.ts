@@ -200,28 +200,32 @@ export function registerStoryRoutes(server: ViteDevServer, ctx: ApiContext): voi
           return json(res, 409, { error: PLAN_BUSY });
         }
         const deckDir = path.join(ctx.slidesRoot, slideId);
-        const note = typeof body.text === 'string' ? body.text.trim() : '';
-        if (method !== 'DELETE') {
-          if (!note) return json(res, 400, { error: 'missing text' });
-          if (note.length > PLAN_COMMENT_MAX) return json(res, 413, { error: 'comment too long' });
+        if (commentId && !PLAN_COMMENT_ID_RE.test(commentId)) {
+          return json(res, 400, { error: 'invalid id' });
         }
-        if (commentId) {
-          if (!PLAN_COMMENT_ID_RE.test(commentId)) return json(res, 400, { error: 'invalid id' });
+        if (commentId && method === 'DELETE') {
           recordWrite(planFile(deckDir));
-          const changed = await editPlan(deckDir, (text) =>
-            method === 'DELETE'
-              ? removePlanComment(text, commentId)
-              : updatePlanComment(text, commentId, note),
-          );
-          return changed ? json(res, 200, { ok: true }) : json(res, 404, { error: 'not found' });
+          const removed = await editPlan(deckDir, (text) => removePlanComment(text, commentId));
+          return removed ? json(res, 200, { ok: true }) : json(res, 404, { error: 'not found' });
         }
         const section = typeof body.section === 'string' ? body.section : '';
         const slide = typeof body.slide === 'string' ? body.slide : undefined;
-        if (!section) return json(res, 400, { error: 'missing section' });
-        if (section.length > PLAN_NAME_MAX || (slide?.length ?? 0) > PLAN_NAME_MAX) {
-          return json(res, 400, { error: 'invalid section or slide' });
+        if (!commentId) {
+          if (!section) return json(res, 400, { error: 'missing section' });
+          if (section.length > PLAN_NAME_MAX || (slide?.length ?? 0) > PLAN_NAME_MAX) {
+            return json(res, 400, { error: 'invalid section or slide' });
+          }
         }
+        const note = typeof body.text === 'string' ? body.text.trim() : '';
+        if (!note) return json(res, 400, { error: 'missing text' });
+        if (note.length > PLAN_COMMENT_MAX) return json(res, 413, { error: 'comment too long' });
         recordWrite(planFile(deckDir));
+        if (commentId) {
+          const updated = await editPlan(deckDir, (text) =>
+            updatePlanComment(text, commentId, note),
+          );
+          return updated ? json(res, 200, { ok: true }) : json(res, 404, { error: 'not found' });
+        }
         let id = '';
         const added = await editPlan(deckDir, (text) => {
           const result = addPlanComment(text, { section, slide }, note);

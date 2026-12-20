@@ -159,8 +159,9 @@ Aligned with page comments (`apply-comments`):
 - On a story deck, a page comment that asks for a content change (what a page
   says, its assets, pages added or removed) joins the same `/slide-patch`; a
   look note is edited directly as before. Decks without a plan are unchanged.
-- Posting a plan comment writes the plan, so it is refused with "wait until it
-  finishes" while a turn runs on the deck (plan lock).
+- Posting, editing or deleting a plan comment writes the plan, so each is
+  refused with "wait until it finishes" while a turn runs on the deck (plan
+  lock).
 
 ## Assets view
 

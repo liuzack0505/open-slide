@@ -67,6 +67,16 @@ describe('plan comments', () => {
     expect(updatePlanComment(PLAN, id, 'x')).toBeNull();
   });
 
+  it('keeps the line endings of a plan saved with CRLF', () => {
+    const crlf = PLAN.replaceAll('\n', '\r\n');
+    const added = addPlanComment(crlf, { section: 'Intro' }, 'old');
+    const id = added?.comment.id ?? '';
+    const next = updatePlanComment(added?.markdown ?? '', id, 'new');
+    expect(next).not.toMatch(/[^\r]\n/);
+    expect(parsePlanStructure(next ?? '').sections[0].comments[0].note).toBe('new');
+    expect(removePlanComment(next ?? '', id)).toBe(crlf);
+  });
+
   it('reads nothing from a line that only looks like a marker', () => {
     expect(parsePlanCommentLine('<!-- @plan-comment id="c-12" ts="t" text="!!!" -->')).toBeNull();
     expect(parsePlanCommentLine('Notes: <!-- @plan-comment -->')).toBeNull();

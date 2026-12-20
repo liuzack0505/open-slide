@@ -60,9 +60,11 @@ export function addPlanComment(
     ts: now.toISOString(),
     note,
   };
-  lines.splice(at + 1, 0, markerLine(comment));
+  lines.splice(at + 1, 0, markerLine(comment) + lineEnd(lines[at]));
   return { markdown: lines.join('\n'), comment };
 }
+
+const lineEnd = (line: string) => (line.endsWith('\r') ? '\r' : '');
 
 function changeCommentLine(
   markdown: string,
@@ -73,14 +75,17 @@ function changeCommentLine(
   for (let i = 0; i < lines.length; i++) {
     const comment = parsePlanCommentLine(lines[i].replace(/\r$/, ''));
     if (comment?.id !== id) continue;
-    lines.splice(i, 1, ...change(comment));
+    const end = lineEnd(lines[i]);
+    lines.splice(i, 1, ...change(comment).map((line) => line + end));
     return lines.join('\n');
   }
   return null;
 }
 
-export const removePlanComment = (markdown: string, id: string) =>
-  changeCommentLine(markdown, id, () => []);
+export function removePlanComment(markdown: string, id: string): string | null {
+  return changeCommentLine(markdown, id, () => []);
+}
 
-export const updatePlanComment = (markdown: string, id: string, note: string) =>
-  changeCommentLine(markdown, id, (comment) => [markerLine({ ...comment, note })]);
+export function updatePlanComment(markdown: string, id: string, note: string): string | null {
+  return changeCommentLine(markdown, id, (comment) => [markerLine({ ...comment, note })]);
+}
