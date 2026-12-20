@@ -20,7 +20,7 @@ import {
   pickElement,
   pickInspectorTarget,
 } from '@/lib/inspector/pick-target';
-import type { CommentRect, SlideComment } from '@/lib/inspector/use-comments';
+import type { CommentRect } from '@/lib/inspector/use-comments';
 import { type Canvas, readCanvas, readFrame } from '@/lib/inspector/visual-dom';
 import { IS_APPLE, isTypingTarget } from '@/lib/keys';
 import { format, plural, useLocale } from '@/lib/use-locale';
@@ -28,8 +28,8 @@ import { cn } from '@/lib/utils';
 import { applyCommentsPrompt } from '../../../agent/prompt';
 import { type SelectedTarget, useInspector } from './inspector-provider';
 
-type ScreenRect = { left: number; top: number; width: number; height: number };
-type Size = { width: number; height: number };
+export type ScreenRect = { left: number; top: number; width: number; height: number };
+export type Size = { width: number; height: number };
 
 type Draft =
   | { kind: 'element'; target: SelectedTarget }
@@ -75,7 +75,7 @@ const PIN = 24;
 const GAP = 8;
 const MIN_REGION = 6;
 
-function pinRect(frame: ScreenRect): ScreenRect {
+export function pinRect(frame: ScreenRect): ScreenRect {
   return { left: frame.left + frame.width - 3, top: frame.top - PIN + 3, width: PIN, height: PIN };
 }
 
@@ -461,7 +461,11 @@ export function CommentLayer() {
         return (
           <CommentPin
             key={comment.id}
-            comment={comment}
+            id={comment.id}
+            note={comment.note}
+            meta={`${format(t.inspector.commentLineLabel, { n: comment.line })}${
+              pin.region ? ` · ${t.inspector.commentRegionLabel}` : ''
+            }`}
             frame={pin.frame}
             region={pin.region}
             anchor={pinRect(pin.frame)}
@@ -536,7 +540,7 @@ const SUBMIT_SHORTCUT = IS_APPLE ? '⌘↵' : 'Ctrl ↵';
 
 // Only the digits roll when the count changes; the surrounding words
 // stay put so the pill reads as a counter ticking, not a text swap.
-function CommentCountLabel({ count }: { count: number }) {
+export function CommentCountLabel({ count }: { count: number }) {
   const t = useLocale();
   const [prefix, suffix] = plural(count, t.inspector.commentsCount).split('{count}');
   return (
@@ -584,7 +588,7 @@ function RollingNumber({ value }: { value: number }) {
 // animates its width while the outgoing text blurs out and the new text
 // blurs in. The shell's width is driven by the incoming content alone so
 // it never waits for the old text to unmount.
-function IslandHint({
+export function IslandHint({
   contentKey,
   tone,
   children,
@@ -702,8 +706,10 @@ function Pin({
   );
 }
 
-function CommentPin({
-  comment,
+export function CommentPin({
+  id,
+  note,
+  meta,
   frame,
   region,
   anchor,
@@ -715,7 +721,9 @@ function CommentPin({
   onSave,
   onRemove,
 }: {
-  comment: SlideComment;
+  id: string;
+  note: string;
+  meta: string;
   frame: ScreenRect;
   region: boolean;
   anchor: ScreenRect;
@@ -727,16 +735,12 @@ function CommentPin({
   onSave: (text: string) => Promise<void>;
   onRemove: () => void;
 }) {
-  const t = useLocale();
   const lit = open || hovered;
   const [cardRef, cardSize] = useMeasuredSize(
     { width: 288, height: 120 },
     open ? 'editor' : hovered ? 'preview' : null,
   );
   const card = placeBeside(anchor, cardSize, bounds);
-  const meta = `${format(t.inspector.commentLineLabel, { n: comment.line })}${
-    region ? ` · ${t.inspector.commentRegionLabel}` : ''
-  }`;
   return (
     <>
       {(lit || region) && (
@@ -751,7 +755,7 @@ function CommentPin({
       <Pin
         anchor={anchor}
         lit={lit}
-        aria-label={comment.note}
+        aria-label={note}
         aria-expanded={open}
         onClick={onToggle}
         onPointerEnter={() => onHover(true)}
@@ -763,11 +767,11 @@ function CommentPin({
       </Pin>
       {open ? (
         <CommentEditor
-          key={comment.id}
+          key={id}
           cardRef={cardRef}
           style={card}
           meta={meta}
-          note={comment.note}
+          note={note}
           onSave={onSave}
           onRemove={onRemove}
         />
@@ -782,9 +786,7 @@ function CommentPin({
             <div className="truncate px-3 pt-2 font-mono text-[10px] text-muted-foreground">
               {meta}
             </div>
-            <p className="px-3 pt-1 pb-3 leading-relaxed break-words whitespace-pre-wrap">
-              {comment.note}
-            </p>
+            <p className="px-3 pt-1 pb-3 leading-relaxed break-words whitespace-pre-wrap">{note}</p>
           </div>
         )
       )}
@@ -860,7 +862,7 @@ function CommentEditor({
   );
 }
 
-function Composer({
+export function Composer({
   frame,
   region,
   anchor,

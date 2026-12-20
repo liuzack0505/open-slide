@@ -136,9 +136,12 @@ The deck opens on it when a review waits or no page is built yet.
   built-in element selection does on a page. The pick shows as a chip above the
   composer and goes with the next message, naming the section, or the section
   and slide title, as the plan has them.
-- **Comment.** With Comment on, a click opens a note box on the section or
-  slide. Posting saves the comment at once. A count on the module opens its
-  comments, where each can be edited or deleted, as a page comment can.
+- **Comment.** Comment mode works as it does on a page, with the same
+  parts: the pointer becomes a speech bubble, the section or slide under it
+  gets a dashed frame, and a click opens a floating box beside it. Posting
+  saves the comment at once and leaves a pin on the section or slide; a
+  click on the pin opens the comment again to edit or delete it. The pins
+  show only in Comment mode, and the Comment button carries their count.
 
 ### Plan comments
 
